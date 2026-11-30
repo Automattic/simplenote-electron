@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+readonly SKILL_DIR
+readonly REPO=Automattic/simplenote-electron
+
+source "$SKILL_DIR/lib/credentials.sh"
+source "$SKILL_DIR/lib/vm-ssh.sh"
+
+usage() {
+  cat <<EOF
+Usage:
+  $(basename "$0") run --platform <name> (--release <tag> | --artifact <path>)
+      [--proxy <scheme>://127.0.0.1:<port>] [--out <dir>] [--keep-vm]
+  $(basename "$0") credentials setup [email]
+  $(basename "$0") credentials forget
+  $(basename "$0") platforms
+
+Platforms: $(platforms | tr '\n' ' ')
+EOF
+}
+
+platforms() {
+  local file
+  for file in "$SKILL_DIR"/platforms/*.sh; do
+    basename "$file" .sh
+  done
+}
+
+require() {
+  local tool
+  for tool in "$@"; do
+    command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
+  done
+}
+
+# Platform adapters call this for install-time assertions.
+check() {
+  local label=$1
+  shift
+  if "$@"; then
+    echo "PASS  $label" | tee -a "$OUT_DIR/checks.txt"
+  else
+    echo "FAIL  $label" | tee -a "$OUT_DIR/checks.txt"
+    return 1
+  fi
+}
+
+cleanup() {
+  local status=$?
+  set +e
+  vm_forward_stop
+  if [[ -n "${PLATFORM_UP:-}" ]]; then
+    platform_collect_logs a b
+    if [[ -n "$KEEP_VM" ]]; then
+      echo "Kept VM ${VM_NAME:-}. SSH: ssh -i $SSH_KEY $SSH_TARGET" >&2
+    else
+      platform_down
+    fi
+  fi
+  echo "Results: $OUT_DIR"
+  exit "$status"
+}
+
+run() {
+  local release='' artifact='' proxy=''
+  PLATFORM='' OUT_DIR='' KEEP_VM='' APP_EXTRA_ARGS=''
+  while (($#)); do
+    case $1 in
+      --platform) PLATFORM=$2; shift 2 ;;
+      --release) release=$2; shift 2 ;;
+      --artifact) artifact=$2; shift 2 ;;
+      --proxy) proxy=$2; shift 2 ;;
+      --out) OUT_DIR=$2; shift 2 ;;
+      --keep-vm) KEEP_VM=1; shift ;;
+      *) usage >&2; exit 64 ;;
+    esac
+  done
+  if [[ -z "$PLATFORM" || -z "$release$artifact" || ! -f "$SKILL_DIR/platforms/$PLATFORM.sh" ]]; then
+    usage >&2
+    exit 64
+  fi
+
+  local proxy_port=''
+  if [[ -n "$proxy" ]]; then
+    [[ "$proxy" =~ ^[a-z0-9]+://127\.0\.0\.1:([0-9]+)$ ]] ||
+      { echo "--proxy must point at the host's loopback, e.g. socks5://127.0.0.1:8080" >&2; exit 64; }
+    proxy_port=${BASH_REMATCH[1]}
+  fi
+
+  source "$SKILL_DIR/platforms/$PLATFORM.sh"
+  platform_requirements
+  require node gh
+  credentials_load
+
+  RUN_ID=$(date +%Y%m%d-%H%M%S)
+  local tmp=${TMPDIR:-/tmp}
+  RUN_DIR=$(mktemp -d "${tmp%/}/simplenote-smoke.XXXXXX")
+  OUT_DIR=${OUT_DIR:-$RUN_DIR/out}
+  mkdir -p "$OUT_DIR"
+  export RUN_ID RUN_DIR OUT_DIR PLATFORM
+
+  if [[ -z "$artifact" ]]; then
+    gh release download "$release" --repo "$REPO" \
+      --pattern "$(platform_asset_pattern)" --dir "$RUN_DIR"
+    artifact=$(find "$RUN_DIR" -maxdepth 1 -type f -name "$(platform_asset_pattern)" | head -n 1)
+  fi
+  echo "Smoke testing $(basename "$artifact") on $PLATFORM"
+
+  trap cleanup EXIT
+  ssh_init
+  PLATFORM_UP=1
+  platform_up
+  platform_install "$artifact"
+
+  if [[ -n "$proxy_port" ]]; then
+    vm_reverse_forward "$proxy_port"
+    APP_EXTRA_ARGS="--proxy-server=$proxy"
+  fi
+
+  platform_launch a 9301
+  platform_launch b 9302
+  local port_a port_b
+  port_a=$(free_port)
+  vm_forward "$port_a" 9301
+  port_b=$(free_port)
+  vm_forward "$port_b" 9302
+
+  node "$SKILL_DIR/lib/scenario.mjs" --a "$port_a" --b "$port_b" --out "$OUT_DIR"
+}
+
+case ${1:-} in
+  run) shift; run "$@" ;;
+  credentials)
+    case ${2:-} in
+      setup) credentials_setup "${3:-}" ;;
+      forget) credentials_forget ;;
+      *) usage >&2; exit 64 ;;
+    esac
+    ;;
+  platforms) platforms ;;
+  *) usage >&2; exit 64 ;;
+esac
