@@ -14,14 +14,14 @@ Installs a packaged build in a throwaway VM and drives two instances of it over 
 5. Instance `a` signs out, signs back in, and finds the note again.
 6. The note is moved to the trash, pass or fail.
 
-Platform adapters add install-time checks: the AppArmor profile on Linux.
+Platform adapters add install-time checks: the AppArmor profile on Linux, code signature and notarization on macOS.
 
 ## Requirements
 
 - An Apple Silicon Mac with [Tart](https://tart.run), `gh` authenticated against `Automattic/simplenote-electron`, and Node 22 or later.
 - A Simplenote test account with a password, in the login keychain (see below).
 
-The first run per platform pulls a VM image: about 5 GB for Ubuntu.
+The first run per platform pulls a VM image: about 5 GB for Ubuntu, about 33 GB for macOS.
 
 ## Workflow
 
@@ -42,6 +42,7 @@ Never ask for the password in chat and never write it to a file: the dialog keep
 
 ```bash
 ./smoke-test-in-vm run --platform linux --release v2.27.2
+./smoke-test-in-vm run --platform macos --release v2.27.2
 ```
 
 - `--release` downloads the platform's asset from that GitHub release, drafts included.
@@ -52,6 +53,7 @@ Never ask for the password in chat and never write it to a file: the dialog keep
 - `--keep-vm` leaves the VM running and prints the SSH command, for digging into a failure.
 
 Run it as a background task: a cold run takes several minutes.
+Apple's licence allows two macOS VMs per Mac, so don't run more than two macOS smoke tests at once.
 
 ### 3. Report
 
