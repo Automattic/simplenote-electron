@@ -37,10 +37,6 @@ wait_for_ssh() {
   done
 }
 
-free_port() {
-  node -e "const s = require('net').createServer().listen(0, '127.0.0.1', () => { console.log(s.address().port); s.close(); })"
-}
-
 # A tunnel that fails to bind must stop the run: anything already listening on
 # that port, such as another app's DevTools, would otherwise be tested instead.
 start_tunnel() {
