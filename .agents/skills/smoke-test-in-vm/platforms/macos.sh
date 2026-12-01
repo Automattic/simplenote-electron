@@ -40,6 +40,7 @@ platform_launch() {
     open -n -a /Applications/Simplenote.app \
       --stdout /tmp/simplenote-$name.log --stderr /tmp/simplenote-$name.log \
       --args --user-data-dir=\"\$profile\" --remote-debugging-port=$port $APP_EXTRA_ARGS"
+  vm_forward "$port" "$port"
 }
 
 platform_collect_logs() {

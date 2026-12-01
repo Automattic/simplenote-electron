@@ -7,12 +7,12 @@ readonly SKILL_DIR
 readonly REPO=Automattic/simplenote-electron
 
 source "$SKILL_DIR/lib/credentials.sh"
-source "$SKILL_DIR/lib/vm-ssh.sh"
 
 usage() {
   cat <<EOF
 Usage:
-  $(basename "$0") run --platform <name> (--release <tag> | --artifact <path>)
+  $(basename "$0") run --platform <name> [--release <tag> | --artifact <path>]
+      [--env develop|staging|production] [--expect-build <sha>]
       [--proxy <scheme>://127.0.0.1:<port>] [--out <dir>] [--keep-vm]
   $(basename "$0") credentials setup [email]
   $(basename "$0") credentials forget
@@ -36,6 +36,10 @@ require() {
   done
 }
 
+free_port() {
+  node -e "const s = require('net').createServer().listen(0, '127.0.0.1', () => { console.log(s.address().port); s.close(); })"
+}
+
 # Platform adapters call this for install-time assertions.
 check() {
   local label=$1
@@ -51,14 +55,9 @@ check() {
 cleanup() {
   local status=$?
   set +e
-  vm_forward_stop
   if [[ -n "${PLATFORM_UP:-}" ]]; then
     platform_collect_logs a b
-    if [[ -n "$KEEP_VM" ]]; then
-      echo "Kept VM ${VM_NAME:-}. SSH: ssh -i $SSH_KEY $SSH_TARGET" >&2
-    else
-      platform_down
-    fi
+    platform_down
   fi
   echo "Results: $OUT_DIR"
   exit "$status"
@@ -66,28 +65,32 @@ cleanup() {
 
 run() {
   local release='' artifact='' proxy=''
-  PLATFORM='' OUT_DIR='' KEEP_VM='' APP_EXTRA_ARGS=''
+  PLATFORM='' OUT_DIR='' KEEP_VM='' APP_EXTRA_ARGS='' SMOKE_ENV='' SMOKE_EXPECT_BUILD=''
+  PROXY_URL='' PROXY_PORT=''
+  SCENARIO_ARGS=()
   while (($#)); do
     case $1 in
       --platform) PLATFORM=$2; shift 2 ;;
       --release) release=$2; shift 2 ;;
       --artifact) artifact=$2; shift 2 ;;
+      --env) SMOKE_ENV=$2; shift 2 ;;
+      --expect-build) SMOKE_EXPECT_BUILD=$2; shift 2 ;;
       --proxy) proxy=$2; shift 2 ;;
       --out) OUT_DIR=$2; shift 2 ;;
       --keep-vm) KEEP_VM=1; shift ;;
       *) usage >&2; exit 64 ;;
     esac
   done
-  if [[ -z "$PLATFORM" || -z "$release$artifact" || ! -f "$SKILL_DIR/platforms/$PLATFORM.sh" ]]; then
+  if [[ -z "$PLATFORM" || ! -f "$SKILL_DIR/platforms/$PLATFORM.sh" ]]; then
     usage >&2
     exit 64
   fi
 
-  local proxy_port=''
   if [[ -n "$proxy" ]]; then
     [[ "$proxy" =~ ^[a-z0-9]+://127\.0\.0\.1:([0-9]+)$ ]] ||
       { echo "--proxy must point at the host's loopback, e.g. socks5://127.0.0.1:8080" >&2; exit 64; }
-    proxy_port=${BASH_REMATCH[1]}
+    PROXY_URL=$proxy
+    PROXY_PORT=${BASH_REMATCH[1]}
   fi
 
   source "$SKILL_DIR/platforms/$PLATFORM.sh"
@@ -100,35 +103,29 @@ run() {
   RUN_DIR=$(mktemp -d "${tmp%/}/simplenote-smoke.XXXXXX")
   OUT_DIR=${OUT_DIR:-$RUN_DIR/out}
   mkdir -p "$OUT_DIR"
-  export RUN_ID RUN_DIR OUT_DIR PLATFORM
+  export RUN_ID RUN_DIR OUT_DIR PLATFORM SMOKE_ENV SMOKE_EXPECT_BUILD
 
+  # Without --release, gh picks the latest published release.
   if [[ -z "$artifact" ]]; then
-    gh release download "$release" --repo "$REPO" \
+    gh release download ${release:+"$release"} --repo "$REPO" \
       --pattern "$(platform_asset_pattern)" --dir "$RUN_DIR"
     artifact=$(find "$RUN_DIR" -maxdepth 1 -type f -name "$(platform_asset_pattern)" | head -n 1)
   fi
-  echo "Smoke testing $(basename "$artifact") on $PLATFORM"
+  echo "Smoke testing $(basename "$artifact") on $PLATFORM${SMOKE_ENV:+ ($SMOKE_ENV)}"
 
   trap cleanup EXIT
-  ssh_init
   PLATFORM_UP=1
   platform_up
   platform_install "$artifact"
 
-  if [[ -n "$proxy_port" ]]; then
-    vm_reverse_forward "$proxy_port"
-    APP_EXTRA_ARGS="--proxy-server=$proxy"
-  fi
-
-  platform_launch a 9301
-  platform_launch b 9302
   local port_a port_b
   port_a=$(free_port)
-  vm_forward "$port_a" 9301
+  platform_launch a "$port_a"
   port_b=$(free_port)
-  vm_forward "$port_b" 9302
+  platform_launch b "$port_b"
 
-  node "$SKILL_DIR/lib/scenario.mjs" --a "$port_a" --b "$port_b" --out "$OUT_DIR"
+  node "$SKILL_DIR/lib/scenario.mjs" --a "$port_a" --b "$port_b" --out "$OUT_DIR" \
+    ${SCENARIO_ARGS[@]+"${SCENARIO_ARGS[@]}"}
 }
 
 case ${1:-} in
