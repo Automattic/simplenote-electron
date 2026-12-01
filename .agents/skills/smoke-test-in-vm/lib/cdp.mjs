@@ -35,6 +35,7 @@ class Session {
   #ws;
   #nextId = 1;
   #pending = new Map();
+  #listeners = new Map();
 
   constructor(url, name) {
     this.url = url;
@@ -48,6 +49,12 @@ class Session {
       this.#ws.addEventListener('error', reject, { once: true });
       this.#ws.addEventListener('message', ({ data }) => {
         const message = JSON.parse(data);
+        if (message.method) {
+          for (const listener of this.#listeners.get(message.method) ?? []) {
+            listener(message.params);
+          }
+          return;
+        }
         const pending = this.#pending.get(message.id);
         if (!pending) return;
         this.#pending.delete(message.id);
@@ -63,6 +70,11 @@ class Session {
     return new Promise((resolve, reject) =>
       this.#pending.set(id, { resolve, reject })
     );
+  }
+
+  on(method, listener) {
+    if (!this.#listeners.has(method)) this.#listeners.set(method, []);
+    this.#listeners.get(method).push(listener);
   }
 
   async evaluate(expression) {
