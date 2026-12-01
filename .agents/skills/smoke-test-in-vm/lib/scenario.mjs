@@ -1,7 +1,9 @@
 /* eslint-disable no-console -- CLI output */
-// Smoke scenario: two instances of the installed app, driven over DevTools.
-// Usage: node scenario.mjs --a <port> --b <port> --out <dir>
+// Smoke scenario: two Simplenote instances, driven over DevTools.
+// Usage: node scenario.mjs --a <port> --b <port> --out <dir> [--a-kind web --web-origin <url>]
 // Reads SMOKE_EMAIL and SMOKE_PASSWORD from the environment.
+// Instance b is always the desktop app. A web instance a can't use its own
+// login (captcha), so it gets b's session as the cookies App Engine would set.
 import { parseArgs } from 'node:util';
 import { appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -12,11 +14,23 @@ const { values: args } = parseArgs({
     a: { type: 'string' },
     b: { type: 'string' },
     out: { type: 'string' },
+    'a-kind': { type: 'string', default: 'desktop' },
+    'web-origin': { type: 'string' },
   },
 });
 const { SMOKE_EMAIL: email, SMOKE_PASSWORD: password } = process.env;
-if (!args.a || !args.b || !args.out || !email || !password) {
-  console.error('Need --a, --b, --out, SMOKE_EMAIL and SMOKE_PASSWORD');
+const webA = args['a-kind'] === 'web';
+if (
+  !args.a ||
+  !args.b ||
+  !args.out ||
+  !email ||
+  !password ||
+  (webA && !args['web-origin'])
+) {
+  console.error(
+    'Need --a, --b, --out, SMOKE_EMAIL and SMOKE_PASSWORD, and --web-origin with --a-kind web'
+  );
   process.exit(64);
 }
 await mkdir(args.out, { recursive: true });
@@ -30,7 +44,8 @@ const byText = (selector, text) =>
 const byLabelPrefix = (prefix) =>
   `document.querySelector('button[aria-label^=${JSON.stringify(prefix)}]')`;
 const noteInList = `[...document.querySelectorAll('button[aria-label^="Edit note"]')].find((el) => el.getAttribute('aria-label').includes(${JSON.stringify(token)}))`;
-const loginForm = `document.querySelector('#login__field-username')`;
+// The desktop app's own form, or App Engine's login a web instance lands on.
+const loginForm = `document.querySelector('#login__field-username, form#request-login, form#login')`;
 const signedIn = `document.querySelector('.note-list, .note-list-placeholder')`;
 
 let stepNumber = 0;
@@ -60,6 +75,7 @@ async function record(line) {
 }
 
 async function signIn(session) {
+  if (session === a && webA) return handOverSession(b, a);
   await session.waitFor(loginForm, { label: 'login form' });
   await session.click(byText('a', 'log in manually'));
   await session.click(`document.querySelector('#login__field-username')`);
@@ -74,6 +90,52 @@ async function signIn(session) {
   if (outcome !== 'signed-in') {
     throw new Error(`[${session.name}] sign-in rejected: ${outcome}`);
   }
+}
+
+// On the real site, App Engine wraps the bundle and its `webConfig.signout`
+// clears these cookies. Loaded from VIP there's no wrapper, so stand in for it,
+// or signing out would reload straight back into the session.
+const signoutStandIn = `
+  if (location.origin === ${JSON.stringify(args['web-origin'])}) {
+    window.webConfig = {
+      signout(done) {
+        for (const name of ['token', 'email']) {
+          document.cookie = name + '=; Max-Age=0; path=/';
+        }
+        done();
+      },
+    };
+  }`;
+let standInInstalled = false;
+
+async function handOverSession(from, to) {
+  const { accessToken, username } = JSON.parse(
+    await from.evaluate(`localStorage.getItem('stored_user')`)
+  );
+  if (!standInInstalled) {
+    // Without Page.enable, the script is registered but never runs.
+    await to.send('Page.enable');
+    await to.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: signoutStandIn,
+    });
+    standInInstalled = true;
+  }
+  for (const [name, value] of [
+    ['token', accessToken],
+    ['email', username],
+  ]) {
+    await to.send('Network.setCookie', {
+      name,
+      value,
+      url: `${args['web-origin']}/`,
+      secure: true,
+    });
+  }
+  await to.send('Page.navigate', { url: `${args['web-origin']}/` });
+  await to.waitFor(signedIn, {
+    label: 'note list after session hand-over',
+    timeoutMs: 60_000,
+  });
 }
 
 async function signOut(session) {
@@ -95,20 +157,27 @@ async function trashNote(session) {
   });
 }
 
-const a = await connect(Number(args.a), { name: 'a' });
+const a = await connect(Number(args.a), { name: webA ? 'a-web' : 'a' });
 const b = await connect(Number(args.b), { name: 'b' });
 console.log(`Note token: ${token}`);
 
 let failed = false;
 try {
   await step('launch', [a, b], async () => {
-    await a.waitFor(loginForm, { label: 'login form', timeoutMs: 60_000 });
+    // Signed out, the web bundle renders nothing: App Engine redirects to its
+    // login before the bundle loads.
+    await a.waitFor(
+      webA
+        ? `document.readyState === 'complete' && document.querySelector('#root')`
+        : loginForm,
+      { label: webA ? 'web bundle loaded' : 'login form', timeoutMs: 60_000 }
+    );
     await b.waitFor(loginForm, { label: 'login form', timeoutMs: 60_000 });
   });
 
   await step('sign-in', [a, b], async () => {
-    await signIn(a);
     await signIn(b);
+    await signIn(a);
   });
 
   await step('write-note', [a], async () => {
