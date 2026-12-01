@@ -74,6 +74,90 @@ async function record(line) {
   await appendFile(join(args.out, 'checks.txt'), `${line}\n`);
 }
 
+// The page's own view of the run, in devtools-<name>.log: console output,
+// uncaught exceptions, failed requests and the sync WebSocket's traffic.
+// Simperium's init frame carries the access token.
+const redact = (text) =>
+  text.replace(/("token"\s*:\s*")[^"]*/g, '$1[redacted]');
+const clip = (text, max = 300) =>
+  text.length > max ? `${text.slice(0, max)}… (${text.length} chars)` : text;
+
+const captureWrites = [];
+
+async function capture(session) {
+  const path = join(args.out, `devtools-${session.name}.log`);
+  const started = Date.now();
+  let queue = Promise.resolve();
+  const log = (kind, text) => {
+    const seconds = ((Date.now() - started) / 1000).toFixed(1).padStart(6);
+    const line = `${seconds}s ${kind.padEnd(9)} ${redact(text)}\n`;
+    queue = queue.then(() => appendFile(path, line)).catch(() => {});
+    captureWrites.push(queue);
+  };
+  const sockets = new Map();
+
+  session.on('Runtime.consoleAPICalled', ({ type, args: values }) =>
+    log(
+      `console.${type}`,
+      clip(
+        values
+          .map(
+            (v) => v.value ?? v.description ?? v.unserializableValue ?? v.type
+          )
+          .join(' '),
+        1000
+      )
+    )
+  );
+  session.on('Runtime.exceptionThrown', ({ exceptionDetails: d }) =>
+    log('exception', d.exception?.description ?? d.text)
+  );
+  session.on('Log.entryAdded', ({ entry }) =>
+    log(
+      `log.${entry.level}`,
+      `${entry.text}${entry.url ? ` (${entry.url})` : ''}`
+    )
+  );
+  session.on('Page.frameNavigated', ({ frame }) => {
+    if (!frame.parentId) log('navigate', frame.url);
+  });
+  session.on('Network.responseReceived', ({ response }) => {
+    if (response.status >= 400)
+      log('http', `${response.status} ${response.url}`);
+  });
+  session.on(
+    'Network.loadingFailed',
+    ({ errorText, blockedReason, canceled }) => {
+      if (!canceled) log('http', `failed: ${blockedReason ?? errorText}`);
+    }
+  );
+  session.on('Network.webSocketCreated', ({ requestId, url }) => {
+    sockets.set(requestId, url);
+    log('ws', `open ${url}`);
+  });
+  session.on(
+    'Network.webSocketHandshakeResponseReceived',
+    ({ requestId, response }) =>
+      log('ws', `handshake ${response.status} ${sockets.get(requestId)}`)
+  );
+  session.on('Network.webSocketClosed', ({ requestId }) =>
+    log('ws', `closed ${sockets.get(requestId)}`)
+  );
+  session.on('Network.webSocketFrameError', ({ errorMessage }) =>
+    log('ws', `error ${errorMessage}`)
+  );
+  session.on('Network.webSocketFrameSent', ({ response }) =>
+    log('ws ->', clip(response.payloadData))
+  );
+  session.on('Network.webSocketFrameReceived', ({ response }) =>
+    log('ws <-', clip(response.payloadData))
+  );
+
+  for (const domain of ['Runtime', 'Log', 'Network', 'Page']) {
+    await session.send(`${domain}.enable`);
+  }
+}
+
 async function signIn(session) {
   if (session === a && webA) return handOverSession(b, a);
   await session.waitFor(loginForm, { label: 'login form' });
@@ -159,6 +243,8 @@ async function trashNote(session) {
 
 const a = await connect(Number(args.a), { name: webA ? 'a-web' : 'a' });
 const b = await connect(Number(args.b), { name: 'b' });
+await capture(a);
+await capture(b);
 console.log(`Note token: ${token}`);
 
 let failed = false;
@@ -217,6 +303,7 @@ try {
   );
   a.close();
   b.close();
+  await Promise.all(captureWrites);
 }
 
 process.exit(failed ? 1 : 0);

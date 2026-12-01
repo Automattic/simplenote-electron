@@ -69,7 +69,8 @@ Apple's licence allows two macOS VMs per Mac, so don't run more than two macOS s
 
 `checks.txt` in the results directory has one `PASS` or `FAIL` line per check.
 Every step leaves a screenshot per instance (`NN-step-a.png`), and `app-a.log` / `app-b.log` hold the instances' output.
-On a failure, look at the screenshot of the failing step before explaining it.
+`devtools-<name>.log` is the page's own view: console output, uncaught exceptions, failed requests, navigations and every Simperium WebSocket frame, with the access token redacted.
+On a failure, look at the screenshot of the failing step and that instance's `devtools-<name>.log` before explaining it.
 
 A `sign-in rejected` failure quotes the app's own error.
 "This password has appeared in a data breach" means the account's password must be changed, then stored again with `credentials setup`.
