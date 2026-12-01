@@ -1,27 +1,34 @@
 ---
 name: smoke-test-in-vm
-description: Smoke-test a Simplenote desktop release build in a fresh VM — install it the way a user would, sign in, write a note, watch it sync to a second instance, sign out and back in. Use when asked to "smoke test the release", "test the build in a VM", "check the 2.x.y artifacts", or before publishing a draft GitHub release.
+description: Smoke-test a Simplenote desktop release in a fresh VM, or a web deployment (develop, staging, production) against the desktop app — sign in, write a note, watch it sync to a second instance, sign out and back in. Use when asked to "smoke test the release", "test the build in a VM", "check the 2.x.y artifacts", "smoke test staging/production", after a web deploy, or before publishing a draft GitHub release.
 ---
 
 # Smoke test in a VM
 
-Installs a packaged build in a throwaway VM and drives two instances of it over the Chrome DevTools Protocol:
+Drives two Simplenote instances over the Chrome DevTools Protocol:
 
-1. Both instances launch to the login screen.
+1. Both instances launch.
 2. Both sign in with the test account.
 3. Instance `a` writes a note with a unique token.
 4. Instance `b` receives it through sync.
 5. Instance `a` signs out, signs back in, and finds the note again.
 6. The note is moved to the trash, pass or fail.
 
-Platform adapters add install-time checks: the AppArmor profile on Linux, code signature and notarization on macOS.
+The platform decides what `a` and `b` are:
+
+| Platform | `a`                                            | `b`                     | Extra checks                 |
+| -------- | ---------------------------------------------- | ----------------------- | ---------------------------- |
+| `linux`  | Desktop `.deb` in an Ubuntu VM                 | Same                    | AppArmor profile loaded      |
+| `macos`  | Desktop `.dmg` in a macOS VM                   | Same                    | Code signature, notarization |
+| `web`    | The deployment, in headless Chrome on the host | Desktop app on the host | Deployed commit              |
 
 ## Requirements
 
-- An Apple Silicon Mac with [Tart](https://tart.run), `gh` authenticated against `Automattic/simplenote-electron`, and Node 22 or later.
+- An Apple Silicon Mac with `gh` authenticated against `Automattic/simplenote-electron` and Node 22 or later.
+- [Tart](https://tart.run) for `linux` and `macos`, Google Chrome for `web`.
 - A Simplenote test account with a password, in the login keychain (see below).
 
-The first run per platform pulls a VM image: about 5 GB for Ubuntu, about 33 GB for macOS.
+The first run per VM platform pulls an image: about 5 GB for Ubuntu, about 33 GB for macOS.
 
 ## Workflow
 
@@ -43,26 +50,36 @@ Never ask for the password in chat and never write it to a file: the dialog keep
 ```bash
 ./smoke-test-in-vm run --platform linux --release v2.27.2
 ./smoke-test-in-vm run --platform macos --release v2.27.2
+./smoke-test-in-vm run --platform web --env staging --expect-build c27bf5e3
 ```
 
-- `--release` downloads the platform's asset from that GitHub release, drafts included.
+- `--release` downloads the platform's asset from that GitHub release, drafts included; without it, the latest published release.
   `--artifact <path>` tests a local build instead.
-- `--proxy socks5://127.0.0.1:<port>` sends the app's traffic through a proxy on the host's loopback, tunnelled into the VM.
+- `--env develop|staging|production` picks the web deployment.
+  `--expect-build <sha>` fails the run unless the deployment serves that commit; use it straight after a deploy.
+- `--proxy socks5://127.0.0.1:<port>` sends the desktop app's traffic through a proxy on the host's loopback (tunnelled into the VM, apt included).
   Use it when the host's network can't reach a Simperium endpoint directly: sign-in then spins until it times out.
 - `--out <dir>` sets where results go; the default is printed at the end.
 - `--keep-vm` leaves the VM running and prints the SSH command, for digging into a failure.
 
-Run it as a background task: a cold run takes several minutes.
+Run it as a background task: a cold VM run takes several minutes, a web run about one.
 Apple's licence allows two macOS VMs per Mac, so don't run more than two macOS smoke tests at once.
 
 ### 3. Report
 
 `checks.txt` in the results directory has one `PASS` or `FAIL` line per check.
-Every step leaves a screenshot per instance (`NN-step-a.png`), and `app-a.log` / `app-b.log` hold the app's output.
+Every step leaves a screenshot per instance (`NN-step-a.png`), and `app-a.log` / `app-b.log` hold the instances' output.
 On a failure, look at the screenshot of the failing step before explaining it.
 
 A `sign-in rejected` failure quotes the app's own error.
 "This password has appeared in a data breach" means the account's password must be changed, then stored again with `credentials setup`.
+
+## How the web run signs in
+
+The deployments' App Engine login has a reCAPTCHA, so `a` never uses it.
+`b` signs in with the password, and `a` gets `b`'s session as the `token` and `email` cookies App Engine's login would set.
+`a` loads the bundle from its VIP origin, which serves exactly what `npm run deploy` pushed, and the run stands in for App Engine's `webConfig.signout` hook so sign-out follows the real path to the login page.
+The App Engine wrapper itself — its login page and session — is outside this repo and not covered.
 
 ## What it doesn't cover
 
@@ -74,16 +91,16 @@ A `sign-in rejected` failure quotes the app's own error.
 Drop a `platforms/<name>.sh` next to the others; `run --platform <name>` picks it up.
 It is sourced by the entry point and defines:
 
-| Function                         | Does                                                                                                       |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `platform_requirements`          | Fails early if a host tool is missing (`require tool …`).                                                  |
-| `platform_asset_pattern`         | Echoes the release asset glob to download.                                                                 |
-| `platform_up`                    | Creates and boots a fresh VM, then sets `SSH_TARGET` and authorizes `$SSH_PUBLIC_KEY` there.               |
-| `platform_install <artifact>`    | Installs the artifact as a user would, wrapping assertions in `check "<label>" <command…>`.                |
-| `platform_launch <name> <port>`  | Starts an instance with a fresh `--user-data-dir`, `--remote-debugging-port=<port>` and `$APP_EXTRA_ARGS`. |
-| `platform_collect_logs <names…>` | Copies each instance's log to `$OUT_DIR/app-<name>.log`.                                                   |
-| `platform_down`                  | Stops and deletes the VM.                                                                                  |
+| Function                         | Does                                                                                                        |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `platform_requirements`          | Fails early if a host tool is missing (`require tool …`) or an option is invalid.                           |
+| `platform_asset_pattern`         | Echoes the release asset glob to download.                                                                  |
+| `platform_up`                    | Prepares where the instances run, such as booting a fresh VM. May set `APP_EXTRA_ARGS` and `SCENARIO_ARGS`. |
+| `platform_install <artifact>`    | Installs the artifact as a user would, wrapping assertions in `check "<label>" <command…>`.                 |
+| `platform_launch <name> <port>`  | Starts instance `<name>` with a fresh profile, its DevTools reachable on the host's `127.0.0.1:<port>`.     |
+| `platform_collect_logs <names…>` | Copies each instance's log to `$OUT_DIR/app-<name>.log`.                                                    |
+| `platform_down`                  | Stops everything it started, and deletes the VM unless `$KEEP_VM` is set.                                   |
 
-`lib/vm-ssh.sh` provides `vm_ssh`, `vm_scp_to`, `vm_scp_from` and the port forwarding.
-Tart-backed adapters reuse `lib/tart.sh`; one backed by another hypervisor, such as UTM for Windows, only needs to reach the same SSH contract.
-The scenario itself (`lib/scenario.mjs`) is platform-agnostic.
+For VMs, `lib/tart.sh` handles the Tart lifecycle, the per-run SSH key and the `--proxy` tunnel, and `lib/vm-ssh.sh` provides `vm_ssh`, `vm_scp_to`, `vm_scp_from` and `vm_forward`.
+An adapter for another hypervisor, such as UTM for Windows, only needs to reach the same SSH contract.
+The scenario itself (`lib/scenario.mjs`) is shared by every platform.
