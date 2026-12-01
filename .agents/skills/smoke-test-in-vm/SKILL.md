@@ -16,19 +16,26 @@ Drives two Simplenote instances over the Chrome DevTools Protocol:
 
 The platform decides what `a` and `b` are:
 
-| Platform | `a`                                            | `b`                     | Extra checks                 |
-| -------- | ---------------------------------------------- | ----------------------- | ---------------------------- |
-| `linux`  | Desktop `.deb` in an Ubuntu VM                 | Same                    | AppArmor profile loaded      |
-| `macos`  | Desktop `.dmg` in a macOS VM                   | Same                    | Code signature, notarization |
-| `web`    | The deployment, in headless Chrome on the host | Desktop app on the host | Deployed commit              |
+| Platform  | `a`                                            | `b`                     | Extra checks                 |
+| --------- | ---------------------------------------------- | ----------------------- | ---------------------------- |
+| `linux`   | Desktop `.deb` in an Ubuntu VM                 | Same                    | AppArmor profile loaded      |
+| `macos`   | Desktop `.dmg` in a macOS VM                   | Same                    | Code signature, notarization |
+| `windows` | Desktop `.exe` installer in a Windows 11 VM    | Same                    | Authenticode signatures      |
+| `web`     | The deployment, in headless Chrome on the host | Desktop app on the host | Deployed commit              |
 
 ## Requirements
 
 - An Apple Silicon Mac with `gh` authenticated against `Automattic/simplenote-electron` and Node 22 or later.
-- [Tart](https://tart.run) for `linux` and `macos`, Google Chrome for `web`.
+- [Tart](https://tart.run) for `linux` and `macos`, [UTM](https://mac.getutm.app) for `windows`, Google Chrome for `web`.
 - A Simplenote test account with a password, in the login keychain (see below).
 
 The first run per VM platform pulls an image: about 5 GB for Ubuntu, about 33 GB for macOS.
+
+Windows has no image to pull.
+The first `windows` run downloads Microsoft's Windows 11 arm64 ISO (about 8 GB) and builds a golden UTM VM, `simplenote-smoke-windows-base`, from it.
+The install is unattended, takes 20 to 40 minutes, and restarts UTM once.
+`SMOKE_WINDOWS_ISO` points it at an ISO you already have instead.
+Every run after that clones the golden VM.
 
 ## Workflow
 
@@ -50,6 +57,7 @@ Never ask for the password in chat and never write it to a file: the dialog keep
 ```bash
 ./smoke-test-in-vm run --platform linux --release v2.27.2
 ./smoke-test-in-vm run --platform macos --release v2.27.2
+./smoke-test-in-vm run --platform windows --release v2.27.2
 ./smoke-test-in-vm run --platform web --env staging --expect-build c27bf5e3
 ```
 
@@ -84,7 +92,8 @@ The App Engine wrapper itself — its login page and session — is outside this
 ## What it doesn't cover
 
 - **Auto-update.** electron-updater ignores draft releases, so updating from the previous version can only be tested after publishing.
-- **x64 builds.** The VMs are arm64 guests.
+- **x64 hardware.** The VMs are arm64 guests.
+  On Windows the x64 app runs under the guest's emulation, so it is exercised, but not on the hardware most users have.
 
 ## Adding a platform
 
@@ -102,5 +111,5 @@ It is sourced by the entry point and defines:
 | `platform_down`                  | Stops everything it started, and deletes the VM unless `$KEEP_VM` is set.                                   |
 
 For VMs, `lib/tart.sh` handles the Tart lifecycle, the per-run SSH key and the `--proxy` tunnel, and `lib/vm-ssh.sh` provides `vm_ssh`, `vm_scp_to`, `vm_scp_from` and `vm_forward`.
-An adapter for another hypervisor, such as UTM for Windows, only needs to reach the same SSH contract.
+`lib/utm.sh` does the same for UTM.
 The scenario itself (`lib/scenario.mjs`) is shared by every platform.
