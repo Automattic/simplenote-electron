@@ -158,14 +158,21 @@ async function capture(session) {
   }
 }
 
+// Selecting first means the text replaces whatever is in the field, such as
+// keys the user typed in the moment the window had focus.
+async function fill(session, selector, text) {
+  const field = `document.querySelector(${JSON.stringify(selector)})`;
+  await session.click(field);
+  await session.evaluate(`${field}.select()`);
+  await session.insertText(text);
+}
+
 async function signIn(session) {
   if (session === a && webA) return handOverSession(b, a);
   await session.waitFor(loginForm, { label: 'login form' });
   await session.click(byText('a', 'log in manually'));
-  await session.click(`document.querySelector('#login__field-username')`);
-  await session.insertText(email);
-  await session.click(`document.querySelector('#login__field-password')`);
-  await session.insertText(password);
+  await fill(session, '#login__field-username', email);
+  await fill(session, '#login__field-password', password);
   await session.click(`document.querySelector('#login__login-button')`);
   const outcome = await session.waitFor(
     `(${signedIn}) ? 'signed-in' : document.querySelector('.login__auth-message.is-error')?.textContent.trim()`,
