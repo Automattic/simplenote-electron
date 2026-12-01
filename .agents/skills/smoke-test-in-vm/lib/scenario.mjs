@@ -245,6 +245,11 @@ const a = await connect(Number(args.a), { name: webA ? 'a-web' : 'a' });
 const b = await connect(Number(args.b), { name: 'b' });
 await capture(a);
 await capture(b);
+// The host platform hands focus back to whatever the user is doing, and an
+// unfocused page drops inserted text.
+for (const session of [a, b]) {
+  await session.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+}
 console.log(`Note token: ${token}`);
 
 let failed = false;
