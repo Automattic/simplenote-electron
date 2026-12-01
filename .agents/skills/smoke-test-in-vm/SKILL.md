@@ -78,7 +78,7 @@ A `sign-in rejected` failure quotes the app's own error.
 ## How the web run signs in
 
 The deployments' App Engine login has a reCAPTCHA, so `a` never uses it.
-`b` signs in with the password, and `a` gets `b`'s session as the `token` and `email` cookies App Engine's login would set.
+`b` signs in with the password, and the run replays `b`'s sign-in request to get `a` a session of its own, set as the `token` and `email` cookies App Engine's login would set.
 `a` loads the bundle from its VIP origin, which serves exactly what `npm run deploy` pushed, and the run stands in for App Engine's `webConfig.signout` hook so sign-out follows the real path to the login page.
 The App Engine wrapper itself — its login page and session — is outside this repo and not covered.
 

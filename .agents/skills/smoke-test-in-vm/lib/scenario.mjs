@@ -3,7 +3,8 @@
 // Usage: node scenario.mjs --a <port> --b <port> --out <dir> [--a-kind web --web-origin <url>]
 // Reads SMOKE_EMAIL and SMOKE_PASSWORD from the environment.
 // Instance b is always the desktop app. A web instance a can't use its own
-// login (captcha), so it gets b's session as the cookies App Engine would set.
+// login (captcha), so it gets a session from b's sign-in request, as the
+// cookies App Engine would set.
 import { parseArgs } from 'node:util';
 import { appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -168,7 +169,7 @@ async function fill(session, selector, text) {
 }
 
 async function signIn(session) {
-  if (session === a && webA) return handOverSession(b, a);
+  if (session === a && webA) return signInWeb(a);
   await session.waitFor(loginForm, { label: 'login form' });
   await session.click(byText('a', 'log in manually'));
   await fill(session, '#login__field-username', email);
@@ -199,10 +200,28 @@ const signoutStandIn = `
   }`;
 let standInInstalled = false;
 
-async function handOverSession(from, to) {
-  const { accessToken, username } = JSON.parse(
-    await from.evaluate(`localStorage.getItem('stored_user')`)
-  );
+// b's own sign-in request, replayed so a web instance gets a session of its
+// own, as App Engine's login would give it.
+let authRequest;
+
+async function newSession() {
+  if (!authRequest) {
+    throw new Error('[b] sign-in request not seen: nothing to replay for a');
+  }
+  const response = await fetch(authRequest.url, {
+    method: 'POST',
+    headers: { 'X-Simperium-API-Key': authRequest.apiKey },
+    body: JSON.stringify({ username: email, password }),
+  });
+  if (!response.ok) {
+    throw new Error(`[a] sign-in request returned ${response.status}`);
+  }
+  const { access_token: accessToken, username } = await response.json();
+  return { accessToken, username };
+}
+
+async function signInWeb(to) {
+  const { accessToken, username } = await newSession();
   if (!standInInstalled) {
     // Without Page.enable, the script is registered but never runs.
     await to.send('Page.enable');
@@ -224,7 +243,7 @@ async function handOverSession(from, to) {
   }
   await to.send('Page.navigate', { url: `${args['web-origin']}/` });
   await to.waitFor(signedIn, {
-    label: 'note list after session hand-over',
+    label: 'note list after web sign-in',
     timeoutMs: 60_000,
   });
 }
@@ -252,6 +271,14 @@ const a = await connect(Number(args.a), { name: webA ? 'a-web' : 'a' });
 const b = await connect(Number(args.b), { name: 'b' });
 await capture(a);
 await capture(b);
+b.on('Network.requestWillBeSent', ({ request }) => {
+  const apiKey = Object.entries(request.headers).find(
+    ([name]) => name.toLowerCase() === 'x-simperium-api-key'
+  )?.[1];
+  if (apiKey && request.url.endsWith('/authorize/')) {
+    authRequest = { url: request.url, apiKey };
+  }
+});
 // The host platform hands focus back to whatever the user is doing, and an
 // unfocused page drops inserted text.
 for (const session of [a, b]) {
