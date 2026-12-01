@@ -58,11 +58,29 @@ platform_launch() {
       --user-data-dir="$profile" --remote-debugging-port="$port" \
       "$WEB_ORIGIN/" >"$RUN_DIR/$name.log" 2>&1 &
   else
+    local previous
+    previous=$(lsappinfo info -only bundleid "$(lsappinfo front)" | cut -d'"' -f4)
     "$DESKTOP_APP/Contents/MacOS/Simplenote" \
       --user-data-dir="$profile" --remote-debugging-port="$port" $APP_EXTRA_ARGS \
       >"$RUN_DIR/$name.log" 2>&1 &
+    HOST_PIDS+=($!)
+    [[ -z "$previous" ]] || { give_focus_back $! "$previous" & HOST_PIDS+=($!); }
+    return
   fi
   HOST_PIDS+=($!)
+}
+
+# The desktop app takes focus when its window shows, and whatever the user is
+# typing elsewhere then lands in its login form.
+give_focus_back() {
+  local pid=$1 previous=$2 i
+  for ((i = 0; i < 120; i++)); do
+    if [[ $(lsappinfo info -only pid "$(lsappinfo front)") == "\"pid\"=$pid" ]]; then
+      open -b "$previous"
+      return
+    fi
+    sleep 0.5
+  done
 }
 
 platform_collect_logs() {
