@@ -1,8 +1,8 @@
 # A web deployment in headless Chrome (instance a) paired with the desktop
 # build (instance b), both on the host. The deployment's App Engine login has a
-# captcha, so b signs in with the password and a gets b's session as the
-# cookies that login would set. The bundle is loaded from its VIP origin,
-# which serves exactly what `npm run deploy` pushed.
+# captcha, so b signs in with the password and a gets a session of its own
+# from b's sign-in request, as the cookies that login would set. The bundle is
+# loaded from its VIP origin, which serves exactly what `npm run deploy` pushed.
 
 readonly CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 HOST_PIDS=()
