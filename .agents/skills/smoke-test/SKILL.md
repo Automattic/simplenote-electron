@@ -1,9 +1,9 @@
 ---
-name: smoke-test-in-vm
+name: smoke-test
 description: Smoke-test a Simplenote desktop release in a fresh VM, or a web deployment (develop, staging, production) against the desktop app — sign in, write a note, watch it sync to a second instance, sign out and back in. Use when asked to "smoke test the release", "test the build in a VM", "check the 2.x.y artifacts", "smoke test staging/production", after a web deploy, or before publishing a draft GitHub release.
 ---
 
-# Smoke test in a VM
+# Smoke test
 
 Drives two Simplenote instances over the Chrome DevTools Protocol:
 
@@ -42,7 +42,7 @@ Without that, macOS naps a hidden UTM and the VMs it starts run at background pr
 
 ## Workflow
 
-The entry point is `smoke-test-in-vm` in this directory.
+The entry point is `smoke-test` in this directory.
 
 ### 1. Make sure the test account is stored
 
@@ -50,7 +50,7 @@ The entry point is `smoke-test-in-vm` in this directory.
 security find-generic-password -s simplenote-electron-smoke-test >/dev/null && echo stored
 ```
 
-If it isn't, run `./smoke-test-in-vm credentials setup`.
+If it isn't, run `./smoke-test credentials setup`.
 It opens native macOS dialogs for the email and password and writes them to the login keychain.
 Never ask for the password in chat and never write it to a file: the dialog keeps it out of the transcript.
 `credentials forget` removes it.
@@ -58,19 +58,20 @@ Never ask for the password in chat and never write it to a file: the dialog keep
 ### 2. Run
 
 ```bash
-./smoke-test-in-vm run --platform linux --release v2.27.2
-./smoke-test-in-vm run --platform macos --release v2.27.2
-./smoke-test-in-vm run --platform windows --release v2.27.2
-./smoke-test-in-vm run --platform web --env staging --expect-build c27bf5e3
+./smoke-test run --platform linux --release v2.27.2
+./smoke-test run --platform macos --release v2.27.2
+./smoke-test run --platform windows --release v2.27.2
+./smoke-test run --platform web --env staging --expect-build c27bf5e3
 ```
 
 - `--release` downloads the platform's asset from that GitHub release, drafts included; without it, the latest published release.
   `--artifact <path>` tests a local build instead.
 - `--env develop|staging|production` picks the web deployment.
   `--expect-build <sha>` fails the run unless the deployment serves that commit; use it straight after a deploy.
-- `--proxy socks5://127.0.0.1:<port>` sends the desktop app's traffic through a proxy on the host's loopback (tunnelled into the VM, apt included).
+- `--proxy socks5://127.0.0.1:<port>` sends the app's traffic, and Chrome's on `web`, through a proxy on the host's loopback (tunnelled into the VM, apt included).
   Use it when the host's network can't reach a Simperium endpoint directly: sign-in then spins until it times out.
 - `--out <dir>` sets where results go; the default is printed at the end.
+  The run's other temporary files are deleted, unless `--keep-vm` is set.
 - `--keep-vm` leaves the VM running and prints the SSH command, for digging into a failure.
 
 Run it as a background task: a cold VM run takes several minutes, a web run about one.
@@ -80,7 +81,8 @@ Apple's licence allows two macOS VMs per Mac, so don't run more than two macOS s
 
 `checks.txt` in the results directory has one `PASS` or `FAIL` line per check.
 Every step leaves a screenshot per instance (`NN-step-a.png`), and `app-a.log` / `app-b.log` hold the instances' output.
-On a failure, look at the screenshot of the failing step before explaining it.
+`devtools-<name>.log` is the page's own view: console output, uncaught exceptions, failed requests, navigations and every Simperium WebSocket frame, with the access token redacted.
+On a failure, look at the screenshot of the failing step and that instance's `devtools-<name>.log` before explaining it.
 
 A `sign-in rejected` failure quotes the app's own error.
 "This password has appeared in a data breach" means the account's password must be changed, then stored again with `credentials setup`.
@@ -88,7 +90,7 @@ A `sign-in rejected` failure quotes the app's own error.
 ## How the web run signs in
 
 The deployments' App Engine login has a reCAPTCHA, so `a` never uses it.
-`b` signs in with the password, and `a` gets `b`'s session as the `token` and `email` cookies App Engine's login would set.
+`b` signs in with the password, and the run replays `b`'s sign-in request to get `a` a session of its own, set as the `token` and `email` cookies App Engine's login would set.
 `a` loads the bundle from its VIP origin, which serves exactly what `npm run deploy` pushed, and the run stands in for App Engine's `webConfig.signout` hook so sign-out follows the real path to the login page.
 The App Engine wrapper itself — its login page and session — is outside this repo and not covered.
 

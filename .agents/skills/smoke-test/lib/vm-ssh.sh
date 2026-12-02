@@ -3,6 +3,12 @@
 
 FORWARD_PIDS=()
 
+vm_requirements() {
+  reject_option --env "$SMOKE_ENV"
+  reject_option --expect-build "$SMOKE_EXPECT_BUILD"
+  require ssh scp
+}
+
 ssh_init() {
   SSH_KEY="$RUN_DIR/id_ed25519"
   ssh-keygen -q -t ed25519 -N '' -C simplenote-smoke -f "$SSH_KEY"

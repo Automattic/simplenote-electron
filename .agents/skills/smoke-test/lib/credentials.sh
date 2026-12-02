@@ -4,7 +4,7 @@ readonly SMOKE_KEYCHAIN_SERVICE=simplenote-electron-smoke-test
 
 credentials_email() {
   security find-generic-password -s "$SMOKE_KEYCHAIN_SERVICE" 2>/dev/null |
-    sed -n 's/^ *"acct"<blob>="\(.*\)"$/\1/p'
+    sed -n 's/^ *"acct"<blob>="\(.*\)"$/\1/p' || true
 }
 
 dialog_ask() {
@@ -19,7 +19,7 @@ dialog_ask() {
 
 # Asks with native dialogs so the password never reaches a transcript or argv.
 credentials_setup() {
-  local email=${1:-} password escaped
+  local email=${1:-} password escaped previous
   if [[ -z "$email" ]]; then
     email=$(dialog_ask "Simplenote test account email:")
   fi
@@ -28,10 +28,14 @@ credentials_setup() {
     echo "Email and password are both required." >&2
     return 1
   fi
+  previous=$(credentials_email)
   escaped=${password//\\/\\\\}
   escaped=${escaped//\"/\\\"}
   printf 'add-generic-password -U -s %s -a "%s" -w "%s"\n' \
     "$SMOKE_KEYCHAIN_SERVICE" "$email" "$escaped" | security -i >/dev/null
+  if [[ -n "$previous" && "$previous" != "$email" ]]; then
+    security delete-generic-password -s "$SMOKE_KEYCHAIN_SERVICE" -a "$previous" >/dev/null
+  fi
   echo "Stored the test account $email in the login keychain."
 }
 
@@ -43,7 +47,7 @@ credentials_forget() {
 credentials_load() {
   SMOKE_EMAIL=$(credentials_email)
   if [[ -z "$SMOKE_EMAIL" ]]; then
-    echo "No test account in the keychain. Run: smoke-test-in-vm credentials setup" >&2
+    echo "No test account in the keychain. Run: smoke-test credentials setup" >&2
     return 1
   fi
   SMOKE_PASSWORD=$(security find-generic-password -s "$SMOKE_KEYCHAIN_SERVICE" -a "$SMOKE_EMAIL" -w)

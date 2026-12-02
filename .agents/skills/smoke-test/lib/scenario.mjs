@@ -3,7 +3,8 @@
 // Usage: node scenario.mjs --a <port> --b <port> --out <dir> [--a-kind web --web-origin <url>]
 // Reads SMOKE_EMAIL and SMOKE_PASSWORD from the environment.
 // Instance b is always the desktop app. A web instance a can't use its own
-// login (captcha), so it gets b's session as the cookies App Engine would set.
+// login (captcha), so it gets a session from b's sign-in request, as the
+// cookies App Engine would set.
 import { parseArgs } from 'node:util';
 import { appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -74,14 +75,105 @@ async function record(line) {
   await appendFile(join(args.out, 'checks.txt'), `${line}\n`);
 }
 
+// The page's own view of the run, in devtools-<name>.log: console output,
+// uncaught exceptions, failed requests and the sync WebSocket's traffic.
+// Simperium's init frame carries the access token.
+const redact = (text) =>
+  text.replace(/("token"\s*:\s*")[^"]*/g, '$1[redacted]');
+const clip = (text, max = 300) =>
+  text.length > max ? `${text.slice(0, max)}… (${text.length} chars)` : text;
+
+const captureWrites = [];
+
+async function capture(session) {
+  const path = join(args.out, `devtools-${session.name}.log`);
+  const started = Date.now();
+  let queue = Promise.resolve();
+  const log = (kind, text) => {
+    const seconds = ((Date.now() - started) / 1000).toFixed(1).padStart(6);
+    const line = `${seconds}s ${kind.padEnd(9)} ${redact(text)}\n`;
+    queue = queue.then(() => appendFile(path, line)).catch(() => {});
+    captureWrites.push(queue);
+  };
+  const sockets = new Map();
+
+  session.on('Runtime.consoleAPICalled', ({ type, args: values }) =>
+    log(
+      `console.${type}`,
+      clip(
+        values
+          .map(
+            (v) => v.value ?? v.description ?? v.unserializableValue ?? v.type
+          )
+          .join(' '),
+        1000
+      )
+    )
+  );
+  session.on('Runtime.exceptionThrown', ({ exceptionDetails: d }) =>
+    log('exception', d.exception?.description ?? d.text)
+  );
+  session.on('Log.entryAdded', ({ entry }) =>
+    log(
+      `log.${entry.level}`,
+      `${entry.text}${entry.url ? ` (${entry.url})` : ''}`
+    )
+  );
+  session.on('Page.frameNavigated', ({ frame }) => {
+    if (!frame.parentId) log('navigate', frame.url);
+  });
+  session.on('Network.responseReceived', ({ response }) => {
+    if (response.status >= 400)
+      log('http', `${response.status} ${response.url}`);
+  });
+  session.on(
+    'Network.loadingFailed',
+    ({ errorText, blockedReason, canceled }) => {
+      if (!canceled) log('http', `failed: ${blockedReason ?? errorText}`);
+    }
+  );
+  session.on('Network.webSocketCreated', ({ requestId, url }) => {
+    sockets.set(requestId, url);
+    log('ws', `open ${url}`);
+  });
+  session.on(
+    'Network.webSocketHandshakeResponseReceived',
+    ({ requestId, response }) =>
+      log('ws', `handshake ${response.status} ${sockets.get(requestId)}`)
+  );
+  session.on('Network.webSocketClosed', ({ requestId }) =>
+    log('ws', `closed ${sockets.get(requestId)}`)
+  );
+  session.on('Network.webSocketFrameError', ({ errorMessage }) =>
+    log('ws', `error ${errorMessage}`)
+  );
+  session.on('Network.webSocketFrameSent', ({ response }) =>
+    log('ws ->', clip(response.payloadData))
+  );
+  session.on('Network.webSocketFrameReceived', ({ response }) =>
+    log('ws <-', clip(response.payloadData))
+  );
+
+  for (const domain of ['Runtime', 'Log', 'Network', 'Page']) {
+    await session.send(`${domain}.enable`);
+  }
+}
+
+// Selecting first means the text replaces whatever is in the field, such as
+// keys the user typed in the moment the window had focus.
+async function fill(session, selector, text) {
+  const field = `document.querySelector(${JSON.stringify(selector)})`;
+  await session.click(field);
+  await session.evaluate(`${field}.select()`);
+  await session.insertText(text);
+}
+
 async function signIn(session) {
-  if (session === a && webA) return handOverSession(b, a);
+  if (session === a && webA) return signInWeb(a);
   await session.waitFor(loginForm, { label: 'login form' });
   await session.click(byText('a', 'log in manually'));
-  await session.click(`document.querySelector('#login__field-username')`);
-  await session.insertText(email);
-  await session.click(`document.querySelector('#login__field-password')`);
-  await session.insertText(password);
+  await fill(session, '#login__field-username', email);
+  await fill(session, '#login__field-password', password);
   await session.click(`document.querySelector('#login__login-button')`);
   const outcome = await session.waitFor(
     `(${signedIn}) ? 'signed-in' : document.querySelector('.login__auth-message.is-error')?.textContent.trim()`,
@@ -108,10 +200,28 @@ const signoutStandIn = `
   }`;
 let standInInstalled = false;
 
-async function handOverSession(from, to) {
-  const { accessToken, username } = JSON.parse(
-    await from.evaluate(`localStorage.getItem('stored_user')`)
-  );
+// b's own sign-in request, replayed so a web instance gets a session of its
+// own, as App Engine's login would give it.
+let authRequest;
+
+async function newSession() {
+  if (!authRequest) {
+    throw new Error('[b] sign-in request not seen: nothing to replay for a');
+  }
+  const response = await fetch(authRequest.url, {
+    method: 'POST',
+    headers: { 'X-Simperium-API-Key': authRequest.apiKey },
+    body: JSON.stringify({ username: email, password }),
+  });
+  if (!response.ok) {
+    throw new Error(`[a] sign-in request returned ${response.status}`);
+  }
+  const { access_token: accessToken, username } = await response.json();
+  return { accessToken, username };
+}
+
+async function signInWeb(to) {
+  const { accessToken, username } = await newSession();
   if (!standInInstalled) {
     // Without Page.enable, the script is registered but never runs.
     await to.send('Page.enable');
@@ -133,7 +243,7 @@ async function handOverSession(from, to) {
   }
   await to.send('Page.navigate', { url: `${args['web-origin']}/` });
   await to.waitFor(signedIn, {
-    label: 'note list after session hand-over',
+    label: 'note list after web sign-in',
     timeoutMs: 60_000,
   });
 }
@@ -157,8 +267,32 @@ async function trashNote(session) {
   });
 }
 
-const a = await connect(Number(args.a), { name: webA ? 'a-web' : 'a' });
-const b = await connect(Number(args.b), { name: 'b' });
+async function connectTo(port, name) {
+  try {
+    return await connect(Number(port), { name });
+  } catch (error) {
+    await record(`FAIL  launch: ${error.message}`);
+    process.exit(1);
+  }
+}
+
+const a = await connectTo(args.a, webA ? 'a-web' : 'a');
+const b = await connectTo(args.b, 'b');
+await capture(a);
+await capture(b);
+b.on('Network.requestWillBeSent', ({ request }) => {
+  const apiKey = Object.entries(request.headers).find(
+    ([name]) => name.toLowerCase() === 'x-simperium-api-key'
+  )?.[1];
+  if (apiKey && request.url.endsWith('/authorize/')) {
+    authRequest = { url: request.url, apiKey };
+  }
+});
+// The host platform hands focus back to whatever the user is doing, and an
+// unfocused page drops inserted text.
+for (const session of [a, b]) {
+  await session.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+}
 console.log(`Note token: ${token}`);
 
 let failed = false;
@@ -186,7 +320,7 @@ try {
       label: 'note editor',
     });
     await a.insertText(
-      `Smoke test ${token}\n\nWritten by the smoke-test-in-vm skill.`
+      `Smoke test ${token}\n\nWritten by the smoke-test skill.`
     );
     await a.waitFor(noteInList, { label: 'new note in the list' });
   });
@@ -217,6 +351,7 @@ try {
   );
   a.close();
   b.close();
+  await Promise.all(captureWrites);
 }
 
 process.exit(failed ? 1 : 0);
