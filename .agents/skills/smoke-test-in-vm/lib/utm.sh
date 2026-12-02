@@ -113,17 +113,67 @@ utm_config_plist() {
   echo "$HOME/Library/Containers/com.utmapp.UTM/Data/Documents/$1.utm/config.plist"
 }
 
+utm_vms_running() {
+  "$UTMCTL" list | awk 'NR > 1 && $2 != "stopped"' | grep -q .
+}
+
+utm_quit() {
+  osascript -e 'tell application "UTM" to quit'
+  while pgrep -x UTM >/dev/null || pgrep -x QEMUHelper >/dev/null; do sleep 1; done
+}
+
+# macOS App Nap naps UTM about a minute after it's hidden or has no visible
+# window. Its QEMUHelper is napped with it, and every QEMU it launches from then
+# on runs all threads at background priority 4 (`ps -M` shows `4T`; `sudo
+# taskinfo <pid>` shows all QoS time in BG and disk I/O at the UTILITY tier).
+# Seen on macOS 26.7 with UTM 4.5.3: a 222 MB install took 25 minutes and
+# the app 9 minutes to launch, past every timeout. Defender's CPU use and
+# "Connection timed out during banner exchange" from SSH are symptoms of it.
+# A VM already running when UTM naps keeps its priority, and activating UTM
+# or `taskpolicy -B` doesn't undo a nap: only a UTM started with App Nap
+# off does.
+#
+# NSAppSleepDisabled has to be in UTM's defaults when it launches. OmacVM
+# found it also prevents macOS 27's Utility QoS clamp, which an NSProcessInfo
+# activity alone doesn't. Drop this if UTM ships its own fix.
+# - https://github.com/utmapp/UTM/pull/8235 (UTM holding an activity; the
+#   maintainers couldn't reproduce with UTM merely hidden)
+# - https://github.com/gillesgoetsch/OmacVM/pull/808 (NSAppSleepDisabled)
+# - https://gitlab.com/qemu-project/qemu/-/issues/334 (App Nap and QEMU)
+utm_keep_awake() {
+  [[ "$(defaults read com.utmapp.UTM NSAppSleepDisabled 2>/dev/null)" == 1 ]] && return
+  defaults write com.utmapp.UTM NSAppSleepDisabled -bool YES
+  pgrep -x UTM >/dev/null || return 0
+  if utm_vms_running; then
+    echo "Turned App Nap off for UTM, which takes effect when UTM restarts: stop its VMs and quit it, then run again." >&2
+    exit 1
+  fi
+  utm_quit
+}
+
+# Fails fast instead of 30 minutes later at a timeout, if UTM was napped
+# despite utm_keep_awake, e.g. started before the default was written. Both
+# QEMULauncher processes for the VM match the pattern.
+utm_assert_awake() {
+  local pid
+  for pid in $(pgrep -f "Documents/$VM_NAME.utm/"); do
+    if ps -M -o pri= -p "$pid" | awk '{ print $NF }' | grep -qx '4T\?'; then
+      echo "$VM_NAME runs at background priority because macOS napped UTM: quit UTM and run again." >&2
+      return 1
+    fi
+  done
+}
+
 # AppleScript can't set a display or a TPM. UTM caches each VM's config and
 # rejects a Display entry with any key missing, so it's patched with UTM closed.
 utm_patch_config() {
   local plist
   plist=$(utm_config_plist "$1")
-  if "$UTMCTL" list | awk 'NR > 1 && $2 != "stopped"' | grep -q .; then
+  if utm_vms_running; then
     echo "Building the Windows image restarts UTM: stop the VMs running in it first." >&2
     return 1
   fi
-  osascript -e 'tell application "UTM" to quit'
-  while pgrep -x UTM >/dev/null; do sleep 1; done
+  utm_quit
   /usr/libexec/PlistBuddy \
     -c 'Add :Display:0 dict' \
     -c 'Add :Display:0:Hardware string virtio-ramfb' \
@@ -160,6 +210,7 @@ utm_up() {
     ((SECONDS < deadline)) || { echo "Guest agent in $VM_NAME never reported an IP" >&2; return 1; }
     sleep 3
   done
+  utm_assert_awake
 
   # The guest agent garbles arguments with spaces, so the key goes in as a file.
   echo "$SSH_PUBLIC_KEY" | "$UTMCTL" file push "$VM_NAME" 'C:\ProgramData\ssh\administrators_authorized_keys'

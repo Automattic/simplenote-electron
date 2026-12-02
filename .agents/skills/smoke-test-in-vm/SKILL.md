@@ -37,6 +37,9 @@ The install is unattended, takes 20 to 40 minutes, and restarts UTM once.
 `SMOKE_WINDOWS_ISO` points it at an ISO you already have instead.
 Every run after that clones the golden VM.
 
+A `windows` run turns App Nap off for UTM (`NSAppSleepDisabled`), restarting UTM if no VM is running in it.
+Without that, macOS naps a hidden UTM and the VMs it starts run at background priority, too slow to finish.
+
 ## Workflow
 
 The entry point is `smoke-test-in-vm` in this directory.

@@ -8,6 +8,7 @@ WINDOWS_BASE_VM=${SMOKE_WINDOWS_BASE_VM:-simplenote-smoke-windows-base}
 platform_requirements() {
   require ssh scp osascript hdiutil curl
   [[ -x "$UTMCTL" ]] || { echo "UTM not found: install it from https://mac.getutm.app" >&2; exit 1; }
+  utm_keep_awake
 }
 
 # The universal installer, not the -x64 or -ia32 ones: it's what the
