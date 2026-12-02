@@ -94,3 +94,4 @@ platform_down() {
   ((${#HOST_PIDS[@]})) || return 0
   kill "${HOST_PIDS[@]}" 2>/dev/null || true
 }
+  wait "${HOST_PIDS[@]}" 2>/dev/null || true

@@ -68,6 +68,11 @@ run() {
   PLATFORM='' OUT_DIR='' KEEP_VM='' APP_EXTRA_ARGS='' SMOKE_ENV='' SMOKE_EXPECT_BUILD=''
   PROXY_URL='' PROXY_PORT=''
   SCENARIO_ARGS=()
+  # The SSH command --keep-vm prints uses the key in RUN_DIR.
+  if [[ -z "$KEEP_VM" ]]; then
+    find "$RUN_DIR" -mindepth 1 -maxdepth 1 ! -path "$OUT_DIR" -exec rm -rf {} +
+    rmdir "$RUN_DIR" 2>/dev/null
+  fi
   while (($#)); do
     case $1 in
       --platform) PLATFORM=$2; shift 2 ;;
@@ -113,13 +118,13 @@ run() {
   fi
   echo "Smoke testing $(basename "$artifact") on $PLATFORM${SMOKE_ENV:+ ($SMOKE_ENV)}"
 
-  trap cleanup EXIT
   PLATFORM_UP=1
   platform_up
   platform_install "$artifact"
 
   local port_a port_b
   port_a=$(free_port)
+  trap cleanup EXIT
   platform_launch a "$port_a"
   port_b=$(free_port)
   platform_launch b "$port_b"

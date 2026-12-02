@@ -8,7 +8,7 @@ tart_up() {
   ssh_init
   VM_NAME="simplenote-smoke-$PLATFORM-$RUN_ID"
   tart clone "$image" "$VM_NAME"
-  tart run --no-graphics "$VM_NAME" >"$RUN_DIR/tart-run.log" 2>&1 &
+  tart run --no-graphics "$VM_NAME" >"$OUT_DIR/tart-run.log" 2>&1 &
 
   local deadline=$((SECONDS + 300))
   until tart exec "$VM_NAME" true >/dev/null 2>&1; do
