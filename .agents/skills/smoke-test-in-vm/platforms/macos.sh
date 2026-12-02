@@ -6,7 +6,8 @@ source "$SKILL_DIR/lib/tart.sh"
 MACOS_IMAGE=${SMOKE_MACOS_IMAGE:-ghcr.io/cirruslabs/macos-tahoe-base@sha256:65c3133a633fda8753cf1f71f2d55727792d534a2125b0032466563dcc8e58fd}
 
 platform_requirements() {
-  require tart ssh scp
+  vm_requirements
+  require tart
 }
 
 platform_asset_pattern() {

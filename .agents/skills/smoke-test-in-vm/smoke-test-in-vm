@@ -40,6 +40,15 @@ free_port() {
   node -e "const s = require('net').createServer().listen(0, '127.0.0.1', () => { console.log(s.address().port); s.close(); })"
 }
 
+need_value() {
+  [[ -n "${2:-}" && "$2" != --* ]] || { echo "$1 needs a value" >&2; exit 64; }
+}
+
+# Adapters call this for options they don't use, so none is silently ignored.
+reject_option() {
+  [[ -z "$2" ]] || { echo "--platform $PLATFORM doesn't take $1" >&2; exit 64; }
+}
+
 # Platform adapters call this for install-time assertions.
 check() {
   local label=$1
@@ -59,6 +68,11 @@ cleanup() {
     platform_collect_logs a b
     platform_down
   fi
+  # The SSH command --keep-vm prints uses the key in RUN_DIR.
+  if [[ -z "$KEEP_VM" ]]; then
+    find "$RUN_DIR" -mindepth 1 -maxdepth 1 ! -path "$OUT_DIR" -exec rm -rf {} +
+    rmdir "$RUN_DIR" 2>/dev/null
+  fi
   echo "Results: $OUT_DIR"
   exit "$status"
 }
@@ -68,20 +82,15 @@ run() {
   PLATFORM='' OUT_DIR='' KEEP_VM='' APP_EXTRA_ARGS='' SMOKE_ENV='' SMOKE_EXPECT_BUILD=''
   PROXY_URL='' PROXY_PORT=''
   SCENARIO_ARGS=()
-  # The SSH command --keep-vm prints uses the key in RUN_DIR.
-  if [[ -z "$KEEP_VM" ]]; then
-    find "$RUN_DIR" -mindepth 1 -maxdepth 1 ! -path "$OUT_DIR" -exec rm -rf {} +
-    rmdir "$RUN_DIR" 2>/dev/null
-  fi
   while (($#)); do
     case $1 in
-      --platform) PLATFORM=$2; shift 2 ;;
-      --release) release=$2; shift 2 ;;
-      --artifact) artifact=$2; shift 2 ;;
-      --env) SMOKE_ENV=$2; shift 2 ;;
-      --expect-build) SMOKE_EXPECT_BUILD=$2; shift 2 ;;
-      --proxy) proxy=$2; shift 2 ;;
-      --out) OUT_DIR=$2; shift 2 ;;
+      --platform) need_value "$@"; PLATFORM=$2; shift 2 ;;
+      --release) need_value "$@"; release=$2; shift 2 ;;
+      --artifact) need_value "$@"; artifact=$2; shift 2 ;;
+      --env) need_value "$@"; SMOKE_ENV=$2; shift 2 ;;
+      --expect-build) need_value "$@"; SMOKE_EXPECT_BUILD=$2; shift 2 ;;
+      --proxy) need_value "$@"; proxy=$2; shift 2 ;;
+      --out) need_value "$@"; OUT_DIR=$2; shift 2 ;;
       --keep-vm) KEEP_VM=1; shift ;;
       *) usage >&2; exit 64 ;;
     esac
@@ -91,6 +100,14 @@ run() {
     exit 64
   fi
 
+  if [[ -n "$artifact" ]]; then
+    [[ -z "$release" ]] || { echo "Use --release or --artifact, not both" >&2; exit 64; }
+    [[ -f "$artifact" ]] || { echo "--artifact is not a file: $artifact" >&2; exit 64; }
+  fi
+  if [[ -n "$SMOKE_EXPECT_BUILD" && ! "$SMOKE_EXPECT_BUILD" =~ ^[0-9a-f]{7,40}$ ]]; then
+    echo "--expect-build must be 7 to 40 lowercase hex digits: $SMOKE_EXPECT_BUILD" >&2
+    exit 64
+  fi
   if [[ -n "$proxy" ]]; then
     [[ "$proxy" =~ ^[a-z0-9]+://127\.0\.0\.1:([0-9]+)$ ]] ||
       { echo "--proxy must point at the host's loopback, e.g. socks5://127.0.0.1:8080" >&2; exit 64; }
@@ -108,6 +125,7 @@ run() {
   RUN_DIR=$(mktemp -d "${tmp%/}/simplenote-smoke.XXXXXX")
   OUT_DIR=${OUT_DIR:-$RUN_DIR/out}
   mkdir -p "$OUT_DIR"
+  trap cleanup EXIT
   export RUN_ID RUN_DIR OUT_DIR PLATFORM SMOKE_ENV SMOKE_EXPECT_BUILD
 
   # Without --release, gh picks the latest published release.
@@ -124,7 +142,6 @@ run() {
 
   local port_a port_b
   port_a=$(free_port)
-  trap cleanup EXIT
   platform_launch a "$port_a"
   port_b=$(free_port)
   platform_launch b "$port_b"

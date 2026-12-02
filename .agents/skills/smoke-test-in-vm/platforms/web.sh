@@ -8,6 +8,7 @@ readonly CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 HOST_PIDS=()
 
 platform_requirements() {
+  reject_option --keep-vm "$KEEP_VM"
   [[ -x "$CHROME" ]] || { echo "Google Chrome is required at $CHROME" >&2; exit 1; }
   require curl ditto
   case $SMOKE_ENV in
@@ -29,7 +30,7 @@ platform_up() {
 }
 
 # Build references look like v1.6.0-alpha-1151-gc27bf5e3; --expect-build takes
-# a SHA of any length.
+# a full or abbreviated SHA.
 served_build_matches() {
   local abbrev=${SERVED_BUILD##*-g}
   [[ -n "$abbrev" && ("$SMOKE_EXPECT_BUILD" == "$abbrev"* || "$abbrev" == "$SMOKE_EXPECT_BUILD"*) ]]
@@ -93,5 +94,5 @@ platform_collect_logs() {
 platform_down() {
   ((${#HOST_PIDS[@]})) || return 0
   kill "${HOST_PIDS[@]}" 2>/dev/null || true
-}
   wait "${HOST_PIDS[@]}" 2>/dev/null || true
+}
