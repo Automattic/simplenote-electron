@@ -57,7 +57,7 @@ Never ask for the password in chat and never write it to a file: the dialog keep
   `--artifact <path>` tests a local build instead.
 - `--env develop|staging|production` picks the web deployment.
   `--expect-build <sha>` fails the run unless the deployment serves that commit; use it straight after a deploy.
-- `--proxy socks5://127.0.0.1:<port>` sends the desktop app's traffic through a proxy on the host's loopback (tunnelled into the VM, apt included).
+- `--proxy socks5://127.0.0.1:<port>` sends the app's traffic, and Chrome's on `web`, through a proxy on the host's loopback (tunnelled into the VM, apt included).
   Use it when the host's network can't reach a Simperium endpoint directly: sign-in then spins until it times out.
 - `--out <dir>` sets where results go; the default is printed at the end.
   The run's other temporary files are deleted, unless `--keep-vm` is set.
