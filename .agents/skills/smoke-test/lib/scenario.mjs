@@ -320,7 +320,7 @@ try {
       label: 'note editor',
     });
     await a.insertText(
-      `Smoke test ${token}\n\nWritten by the smoke-test-in-vm skill.`
+      `Smoke test ${token}\n\nWritten by the smoke-test skill.`
     );
     await a.waitFor(noteInList, { label: 'new note in the list' });
   });

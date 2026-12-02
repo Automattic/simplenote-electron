@@ -1,9 +1,9 @@
 ---
-name: smoke-test-in-vm
+name: smoke-test
 description: Smoke-test a Simplenote desktop release in a fresh VM, or a web deployment (develop, staging, production) against the desktop app — sign in, write a note, watch it sync to a second instance, sign out and back in. Use when asked to "smoke test the release", "test the build in a VM", "check the 2.x.y artifacts", "smoke test staging/production", after a web deploy, or before publishing a draft GitHub release.
 ---
 
-# Smoke test in a VM
+# Smoke test
 
 Drives two Simplenote instances over the Chrome DevTools Protocol:
 
@@ -32,7 +32,7 @@ The first run per VM platform pulls an image: about 5 GB for Ubuntu, about 33 GB
 
 ## Workflow
 
-The entry point is `smoke-test-in-vm` in this directory.
+The entry point is `smoke-test` in this directory.
 
 ### 1. Make sure the test account is stored
 
@@ -40,7 +40,7 @@ The entry point is `smoke-test-in-vm` in this directory.
 security find-generic-password -s simplenote-electron-smoke-test >/dev/null && echo stored
 ```
 
-If it isn't, run `./smoke-test-in-vm credentials setup`.
+If it isn't, run `./smoke-test credentials setup`.
 It opens native macOS dialogs for the email and password and writes them to the login keychain.
 Never ask for the password in chat and never write it to a file: the dialog keeps it out of the transcript.
 `credentials forget` removes it.
@@ -48,9 +48,9 @@ Never ask for the password in chat and never write it to a file: the dialog keep
 ### 2. Run
 
 ```bash
-./smoke-test-in-vm run --platform linux --release v2.27.2
-./smoke-test-in-vm run --platform macos --release v2.27.2
-./smoke-test-in-vm run --platform web --env staging --expect-build c27bf5e3
+./smoke-test run --platform linux --release v2.27.2
+./smoke-test run --platform macos --release v2.27.2
+./smoke-test run --platform web --env staging --expect-build c27bf5e3
 ```
 
 - `--release` downloads the platform's asset from that GitHub release, drafts included; without it, the latest published release.
