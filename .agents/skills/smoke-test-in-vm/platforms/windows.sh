@@ -43,9 +43,21 @@ platform_install() {
 
 # A process started over SSH gets no desktop. An interactive scheduled task runs
 # in the session the VM logs into at boot, like a user's double-click.
+#
+# Both instances open at 0,0 at 1024x720, so `b` covers `a` exactly. Chromium's
+# native window occlusion tracking then marks `a` hidden
+# (`document.visibilityState` is 'hidden' even with focus), and Monaco's
+# `.view-lines` stays at height 0 after "New Note": write-note times out
+# waiting for the editor. Whether `a` ended up covered depended on stacking, so
+# runs passed or failed at random. `Page.bringToFront` doesn't fix it, and
+# Electron doesn't implement the CDP `Browser.*` window calls to move `b` aside.
+# Electron passes Chromium switches through from its command line.
+# Only the harness stacks two windows; a user's single window isn't affected.
+# - https://chromium.googlesource.com/chromium/src/+/main/docs/windows_native_window_occlusion_tracking.md
+# - https://www.electronjs.org/docs/latest/api/command-line-switches
 platform_launch() {
   local name=$1 port=$2
-  vm_ssh "Set-Content C:\\smoke\\launch-$name.cmd -Encoding ascii -Value '\"%LOCALAPPDATA%\\Programs\\Simplenote\\Simplenote.exe\" --user-data-dir=C:\\smoke\\profile-$name --remote-debugging-port=$port $APP_EXTRA_ARGS > C:\\smoke\\simplenote-$name.log 2>&1'
+  vm_ssh "Set-Content C:\\smoke\\launch-$name.cmd -Encoding ascii -Value '\"%LOCALAPPDATA%\\Programs\\Simplenote\\Simplenote.exe\" --user-data-dir=C:\\smoke\\profile-$name --remote-debugging-port=$port --disable-features=CalculateNativeWinOcclusion $APP_EXTRA_ARGS > C:\\smoke\\simplenote-$name.log 2>&1'
     schtasks /create /f /tn smoke-$name /tr C:\\smoke\\launch-$name.cmd /sc once /st 23:59 /ru smoke /it | Out-Null
     schtasks /run /tn smoke-$name | Out-Null"
   vm_forward "$port" "$port"
