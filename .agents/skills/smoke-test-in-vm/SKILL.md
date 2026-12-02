@@ -60,6 +60,7 @@ Never ask for the password in chat and never write it to a file: the dialog keep
 - `--proxy socks5://127.0.0.1:<port>` sends the desktop app's traffic through a proxy on the host's loopback (tunnelled into the VM, apt included).
   Use it when the host's network can't reach a Simperium endpoint directly: sign-in then spins until it times out.
 - `--out <dir>` sets where results go; the default is printed at the end.
+  The run's other temporary files are deleted, unless `--keep-vm` is set.
 - `--keep-vm` leaves the VM running and prints the SSH command, for digging into a failure.
 
 Run it as a background task: a cold VM run takes several minutes, a web run about one.
