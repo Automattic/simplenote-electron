@@ -47,7 +47,7 @@ credentials_forget() {
 credentials_load() {
   SMOKE_EMAIL=$(credentials_email)
   if [[ -z "$SMOKE_EMAIL" ]]; then
-    echo "No test account in the keychain. Run: smoke-test-in-vm credentials setup" >&2
+    echo "No test account in the keychain. Run: smoke-test credentials setup" >&2
     return 1
   fi
   SMOKE_PASSWORD=$(security find-generic-password -s "$SMOKE_KEYCHAIN_SERVICE" -a "$SMOKE_EMAIL" -w)

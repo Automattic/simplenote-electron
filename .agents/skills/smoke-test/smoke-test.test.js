@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const run = (args, env = {}) =>
-  spawnSync(path.join(__dirname, 'smoke-test-in-vm'), ['run', ...args], {
+  spawnSync(path.join(__dirname, 'smoke-test'), ['run', ...args], {
     encoding: 'utf8',
     env: { ...process.env, ...env },
   });
