@@ -6,7 +6,8 @@ source "$SKILL_DIR/lib/tart.sh"
 LINUX_IMAGE=${SMOKE_LINUX_IMAGE:-ghcr.io/cirruslabs/ubuntu:24.04}
 
 platform_requirements() {
-  require tart ssh scp
+  vm_requirements
+  require tart
 }
 
 platform_asset_pattern() {
