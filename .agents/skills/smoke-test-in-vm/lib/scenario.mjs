@@ -267,8 +267,17 @@ async function trashNote(session) {
   });
 }
 
-const a = await connect(Number(args.a), { name: webA ? 'a-web' : 'a' });
-const b = await connect(Number(args.b), { name: 'b' });
+async function connectTo(port, name) {
+  try {
+    return await connect(Number(port), { name });
+  } catch (error) {
+    await record(`FAIL  launch: ${error.message}`);
+    process.exit(1);
+  }
+}
+
+const a = await connectTo(args.a, webA ? 'a-web' : 'a');
+const b = await connectTo(args.b, 'b');
 await capture(a);
 await capture(b);
 b.on('Network.requestWillBeSent', ({ request }) => {
