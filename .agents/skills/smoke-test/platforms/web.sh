@@ -52,12 +52,10 @@ platform_launch() {
   local name=$1 port=$2 profile
   profile=$(mktemp -d "$RUN_DIR/profile-$name.XXXXXX")
   if [[ $name == a ]]; then
-    # No --proxy here: the deployment is tested as users reach it. Through the
-    # proxy, its Simperium connection never came up.
     "$CHROME" --headless=new --use-mock-keychain --password-store=basic \
       --no-first-run --no-default-browser-check --window-size=1280,800 \
       --user-data-dir="$profile" --remote-debugging-port="$port" \
-      "$WEB_ORIGIN/" >"$RUN_DIR/$name.log" 2>&1 &
+      $APP_EXTRA_ARGS "$WEB_ORIGIN/" >"$RUN_DIR/$name.log" 2>&1 &
   else
     local previous
     previous=$(lsappinfo info -only bundleid "$(lsappinfo front)" | cut -d'"' -f4)
