@@ -37,6 +37,10 @@ describe('run arguments', () => {
       "--platform macos doesn't take --expect-build",
     ],
     [
+      ['--platform', 'windows', '--env', 'staging'],
+      "--platform windows doesn't take --env",
+    ],
+    [
       ['--platform', 'linux', '--artifact', '/nope.deb'],
       '--artifact is not a file: /nope.deb',
     ],
