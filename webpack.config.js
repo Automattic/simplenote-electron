@@ -40,6 +40,11 @@ module.exports = () => {
   return {
     context: __dirname + '/lib',
     mode: isDevMode ? 'development' : 'production',
+    optimization: {
+      // webpack's HTML minifier unquotes attributes, and app.simplenote.com
+      // can't extract the bundle URL from an unquoted `index.html`.
+      minimizeOptions: { html: false },
+    },
     devtool:
       process.env.SOURCEMAP || (isDevMode && 'eval-cheap-module-source-map'),
     entry: ['./boot'],
