@@ -151,3 +151,6 @@ human-initiated release step.
 
 `README.md` (setup), `CONTRIBUTING.md` (Redux/TypeScript patterns: see Conventions),
 `docs/packaging.md`, `TESTING-CHECKLIST.md`, `RELEASE-NOTES.md`.
+
+To smoke-test a packaged release or a web deployment, use the `smoke-test` skill in
+`.agents/skills/` (symlinked into `.claude/skills/`).
