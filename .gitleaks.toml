@@ -1,0 +1,16 @@
+# Config for the secret scan that runs in CI with Gitleaks.
+
+# The Gitleaks version CI runs. Gitleaks itself ignores this key.
+gitleaks_version = "8.30.1"
+
+[extend]
+# Keep Gitleaks' default rules. The allowlists below only silence known false positives.
+useDefault = true
+
+[[allowlists]]
+description = "Simperium app key of the development config: webpack bundles the config into the client, so it isn't a secret"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^config\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app_key":''']
