@@ -37,7 +37,8 @@ vm_scp_from() {
 
 wait_for_ssh() {
   local deadline=$((SECONDS + ${1:-180}))
-  until vm_ssh true 2>/dev/null; do
+  # `exit 0`, not `true`: Windows guests answer in PowerShell.
+  until vm_ssh 'exit 0' 2>/dev/null; do
     ((SECONDS < deadline)) || { echo "SSH to $SSH_TARGET never came up" >&2; return 1; }
     sleep 3
   done
@@ -73,6 +74,7 @@ vm_forward_stop() {
 # For guests where instance <name> logs to /tmp/simplenote-<name>.log.
 vm_collect_logs() {
   local name
+  [[ -n "${SSH_TARGET:-}" ]] || return 0
   for name in "$@"; do
     vm_scp_from "/tmp/simplenote-$name.log" "$OUT_DIR/app-$name.log" || true
   done
