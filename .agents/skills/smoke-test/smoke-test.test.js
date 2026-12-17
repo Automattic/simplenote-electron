@@ -70,3 +70,26 @@ describe('credentials', () => {
     expect(status).toBe(1);
   });
 });
+
+describe('log collection', () => {
+  it.each(['linux', 'macos', 'windows'])(
+    'on %s, lets teardown go on when the VM never got an SSH target',
+    (platform) => {
+      const { status, stdout, stderr } = spawnSync(
+        'bash',
+        [
+          '-c',
+          'set -euo pipefail; source "$SKILL_DIR/platforms/$0.sh"; set +e; platform_collect_logs a b; echo torn-down',
+          platform,
+        ],
+        {
+          encoding: 'utf8',
+          env: { ...process.env, SKILL_DIR: __dirname, OUT_DIR: os.tmpdir() },
+        }
+      );
+      expect(stderr).toBe('');
+      expect(stdout).toBe('torn-down\n');
+      expect(status).toBe(0);
+    }
+  );
+});

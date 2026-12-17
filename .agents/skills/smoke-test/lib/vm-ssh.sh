@@ -74,6 +74,7 @@ vm_forward_stop() {
 # For guests where instance <name> logs to /tmp/simplenote-<name>.log.
 vm_collect_logs() {
   local name
+  [[ -n "${SSH_TARGET:-}" ]] || return 0
   for name in "$@"; do
     vm_scp_from "/tmp/simplenote-$name.log" "$OUT_DIR/app-$name.log" || true
   done

@@ -66,6 +66,7 @@ platform_launch() {
 
 platform_collect_logs() {
   local name
+  [[ -n "${SSH_TARGET:-}" ]] || return 0
   for name in "$@"; do
     vm_scp_from "C:/smoke/simplenote-$name.log" "$OUT_DIR/app-$name.log" || true
   done
