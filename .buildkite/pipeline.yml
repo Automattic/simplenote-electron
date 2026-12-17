@@ -16,6 +16,12 @@ steps:
       echo "--- :eslint: Lint"
       make lint
 
+  - label: Gitleaks
+    key: gitleaks
+    agents:
+      queue: linter
+    command: gitleaks
+
   - label: Test
     key: test
     env:
