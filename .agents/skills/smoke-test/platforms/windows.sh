@@ -19,7 +19,9 @@ platform_asset_pattern() {
 }
 
 platform_up() {
-  utm_vm_exists "$WINDOWS_BASE_VM" || utm_build_windows_base "$WINDOWS_BASE_VM" "${SMOKE_WINDOWS_ISO:-}"
+  if ! utm_vm_exists "$WINDOWS_BASE_VM" || utm_base_building "$WINDOWS_BASE_VM"; then
+    utm_build_windows_base "$WINDOWS_BASE_VM" "${SMOKE_WINDOWS_ISO:-}"
+  fi
   utm_up "$WINDOWS_BASE_VM" smoke
   # sshd starts before the auto-logon session that platform_launch runs in.
   vm_ssh '$deadline = (Get-Date).AddMinutes(3)

@@ -93,3 +93,56 @@ describe('log collection', () => {
     }
   );
 });
+
+describe('Windows base VM', () => {
+  const platformUp = ({ baseExists, building }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-test-'));
+    const utmctl = path.join(dir, 'utmctl');
+    fs.writeFileSync(
+      utmctl,
+      `#!/bin/sh\necho 'UUID Status Name'\n${
+        baseExists ? 'echo "x stopped base"\n' : ''
+      }`,
+      { mode: 0o755 }
+    );
+    if (building) {
+      fs.writeFileSync(path.join(dir, 'base.building'), '');
+    }
+    return spawnSync(
+      'bash',
+      [
+        '-c',
+        `set -euo pipefail
+        source "$SKILL_DIR/platforms/windows.sh"
+        utm_build_windows_base() { echo build; }
+        utm_up() { echo up; }
+        vm_ssh() { :; }
+        platform_up`,
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          SKILL_DIR: __dirname,
+          UTMCTL: utmctl,
+          UTM_CACHE: dir,
+          SMOKE_WINDOWS_BASE_VM: 'base',
+        },
+      }
+    ).stdout;
+  };
+
+  it('is built when missing', () => {
+    expect(platformUp({ baseExists: false })).toBe('build\nup\n');
+  });
+
+  it('is rebuilt when its build never finished', () => {
+    expect(platformUp({ baseExists: true, building: true })).toBe(
+      'build\nup\n'
+    );
+  });
+
+  it('is cloned as is once built', () => {
+    expect(platformUp({ baseExists: true })).toBe('up\n');
+  });
+});

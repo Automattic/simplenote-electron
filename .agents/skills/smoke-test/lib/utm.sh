@@ -13,6 +13,11 @@ utm_vm_exists() {
   "$UTMCTL" list | awk 'NR > 1 { print $NF }' | grep -qx "$1"
 }
 
+# A base whose build didn't finish is left for inspection, then rebuilt.
+utm_base_building() {
+  [[ -f "$UTM_CACHE/$1.building" ]]
+}
+
 utm_status() {
   "$UTMCTL" status "$1" 2>/dev/null
 }
@@ -84,6 +89,11 @@ utm_build_windows_base() {
   [[ -f "$windows_iso" ]] || { echo "Windows ISO not found: $windows_iso" >&2; return 1; }
   unattend_iso=$(utm_unattend_iso)
 
+  if utm_vm_exists "$name"; then
+    "$UTMCTL" stop "$name" --kill >/dev/null 2>&1 || true
+    "$UTMCTL" delete "$name"
+  fi
+  touch "$UTM_CACHE/$name.building"
   echo "Building $name from $(basename "$windows_iso"). This takes 20 to 40 minutes, once." >&2
   osascript - "$name" "$windows_iso" "$unattend_iso" <<'EOF' >/dev/null
 on run {vmName, windowsIso, unattendIso}
@@ -106,6 +116,7 @@ EOF
     }
     sleep 30
   done
+  rm "$UTM_CACHE/$name.building"
   echo "Built $name." >&2
 }
 
