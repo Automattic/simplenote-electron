@@ -20,6 +20,10 @@ ssh_init() {
     -o UserKnownHostsFile=/dev/null
     -o LogLevel=ERROR
     -o ConnectTimeout=10
+    # A shared connection from the user's ssh config would carry a second
+    # tunnel over the first, and its ssh would exit as if the tunnel failed.
+    -o ControlMaster=no
+    -o ControlPath=none
   )
 }
 

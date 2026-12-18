@@ -94,6 +94,49 @@ describe('log collection', () => {
   );
 });
 
+describe('SSH to the guest', () => {
+  it("doesn't share a connection from the user's ssh config", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-test-'));
+    const calls = path.join(dir, 'calls');
+    for (const tool of ['ssh', 'scp']) {
+      fs.writeFileSync(
+        path.join(dir, tool),
+        `#!/bin/sh\necho "${tool} $*" >> "${calls}"\n`,
+        { mode: 0o755 }
+      );
+    }
+    const { status, stderr } = spawnSync(
+      'bash',
+      [
+        '-c',
+        `set -euo pipefail
+        source "$SKILL_DIR/lib/vm-ssh.sh"
+        ssh_init
+        SSH_TARGET=user@guest
+        vm_ssh 'exit 0'
+        vm_scp_to a b
+        vm_scp_from a b`,
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          SKILL_DIR: __dirname,
+          RUN_DIR: dir,
+          PATH: `${dir}:${process.env.PATH}`,
+        },
+      }
+    );
+    expect(stderr).toBe('');
+    expect(status).toBe(0);
+    const lines = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    expect(lines).toHaveLength(3);
+    for (const line of lines) {
+      expect(line).toContain('-o ControlMaster=no -o ControlPath=none');
+    }
+  });
+});
+
 describe('Windows base VM', () => {
   const platformUp = ({ baseExists, building }) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-test-'));
