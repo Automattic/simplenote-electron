@@ -146,7 +146,7 @@ export class RevisionPreview extends Component<RevisionPreviewProps> {
           return;
         }
 
-        previewContent.innerHTML = renderTarget.innerHTML;
+        previewContent.replaceChildren(...renderTarget.childNodes);
         this.disablePreviewControls();
       }
     );

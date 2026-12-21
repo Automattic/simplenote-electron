@@ -1,188 +1,249 @@
-import { filter } from 'lodash';
+import DOMPurify from 'dompurify';
 
 import { normalizeSafeImageSrc, normalizeSafeLinkHref } from './url-safety';
 
 /**
- * Determine if a given tag is allowed
+ * Whether to keep an attribute
  *
- * @param node node being examined
- * @returns whether the tag is allowed
+ * `true` keeps the value as-is. A function returns the value to keep,
+ * possibly normalized, or `null` to drop the attribute.
  */
-const isAllowedTag = (node: Element) => {
-  const tagName = node.nodeName.toLowerCase();
+export type AttributeRule = true | ((value: string) => string | null);
 
-  if ('input' === tagName) {
-    return 'checkbox' === node.getAttribute('type');
-  }
+export type SanitizerRules = {
+  /**
+   * Tags to keep
+   *
+   * Any other tag is removed but its children are kept,
+   * unless it's listed in `forbiddenTags`.
+   */
+  allowedTags: string[];
 
-  switch (tagName) {
-    case '#text':
-    case 'a':
-    case 'article':
-    case 'b':
-    case 'br':
-    case 'blockquote':
-    case 'cite':
-    case 'code':
-    case 'dd':
-    case 'del':
-    case 'div':
-    case 'dt':
-    case 'em':
-    case 'h1':
-    case 'h2':
-    case 'h3':
-    case 'h4':
-    case 'h5':
-    case 'h6':
-    case 'hr':
-    case 'i':
-    case 'img':
-    case 'ins':
-    case 'kbd':
-    case 'li':
-    case 'ol':
-    case 'p':
-    case 'pre':
-    case 's':
-    case 'span':
-    case 'strong':
-    case 'sub':
-    case 'sup':
-    case 'table':
-    case 'tbody':
-    case 'td':
-    case 'th':
-    case 'thead':
-    case 'tr':
-    case 'tt':
-    case 'ul':
-      return true;
-    default:
-      return false;
-  }
+  /**
+   * Tags removed together with all of their children
+   *
+   * These are added to DOMPurify's own list
+   */
+  forbiddenTags: string[];
+
+  /**
+   * Attributes to keep, by tag; all others are removed
+   *
+   * Note! Before adding more attributes here
+   *       make sure that we don't open up an
+   *       attribute which could allow for a
+   *       snippet of code to execute, such
+   *       as `onclick` or `onmouseover`
+   */
+  attributes: Record<string, Record<string, AttributeRule>>;
+
+  /** Text to show in place of an image whose `src` we reject */
+  imageText?: (alt: string) => string;
+
+  /** Elements to remove together with their children, e.g. hidden ones */
+  isRemoved?: (element: Element) => boolean;
+
+  /** Final changes to each kept element, after its attributes are cleaned */
+  transformElement?: (element: Element) => void;
 };
 
+export type Sanitizer = {
+  toHtml: (html: string) => string;
+  toDom: (html: string) => HTMLElement;
+};
+
+const keep = true;
+
+const oneOf =
+  (...allowed: string[]) =>
+  (value: string) =>
+    allowed.includes(value) ? value : null;
+
+const textAlign = oneOf(
+  'text-align:center;',
+  'text-align:left;',
+  'text-align:right;'
+);
+
 /**
- * Determine if a given attribute is allowed
- *
- * Note! Before adding more attributes here
- *       make sure that we don't open up an
- *       attribute which could allow for a
- *       snippet of code to execute, such
- *       as `onclick` or `onmouseover`
- *
- * @param tagName name of tag on which attribute is found
- * @param attrName name of attribute under inspection
- * @returns whether the attribute is allowed
+ * Rules for rendered notes, and the defaults that other uses start from
  */
-const isAllowedAttr = (tagName: string, attrName: string, value: string) => {
-  switch (tagName) {
-    case 'a':
-      switch (attrName) {
-        case 'href':
-          return !!normalizeSafeLinkHref(value);
-        case 'alt':
-        case 'rel':
-        case 'title':
-          return true;
-        default:
-          return false;
-      }
-
-    case 'img':
-      switch (attrName) {
-        case 'alt':
-        case 'title':
-        case 'width':
-          return true;
-        case 'src':
-          return !!normalizeSafeImageSrc(value);
-        default:
-          return false;
-      }
-
-    case 'input':
-      switch (attrName) {
-        case 'disabled':
-        case 'checked':
-        case 'type':
-          return true;
-        default:
-          return false;
-      }
-
+export const noteRules: SanitizerRules = {
+  allowedTags: [
+    'a',
+    'article',
+    'b',
+    'br',
+    'blockquote',
+    'cite',
+    'code',
+    'dd',
+    'del',
+    'div',
+    'dt',
+    'em',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'hr',
+    'i',
+    'img',
+    'input', // only checkboxes
+    'ins',
+    'kbd',
+    'li',
+    'ol',
+    'p',
+    'pre',
+    's',
+    'span',
+    'strong',
+    'sub',
+    'sup',
+    'table',
+    'tbody',
+    'td',
+    'th',
+    'thead',
+    'tr',
+    'tt',
+    'ul',
+  ],
+  forbiddenTags: [
+    'head',
+    'html',
+    'iframe',
+    'link',
+    'meta',
+    'object',
+    'script',
+    'style',
+  ],
+  attributes: {
+    a: { href: normalizeSafeLinkHref, alt: keep, rel: keep, title: keep },
+    img: { alt: keep, src: normalizeSafeImageSrc, title: keep, width: keep },
+    input: { checked: keep, disabled: keep, type: keep },
     // allow 'task-list-item' class for List items according to GFM
-    case 'li':
-      switch (attrName) {
-        case 'class':
-          switch (value) {
-            case 'task-list-item':
-              return true;
-            default:
-              return false;
-          }
-        default:
-          return false;
-      }
+    li: { class: oneOf('task-list-item') },
+    ol: { start: keep },
+    td: { style: textAlign },
+    th: { style: textAlign },
+  },
+  transformElement: (element) => {
+    const tagName = element.nodeName.toLowerCase();
 
-    case 'ol':
-      switch (attrName) {
-        case 'start':
-          return true;
-        default:
-          return false;
-      }
+    const href = 'a' === tagName && element.getAttribute('href');
+    if (href && !href.startsWith('mailto:')) {
+      element.setAttribute('target', '_blank');
+      element.setAttribute('rel', 'external noopener noreferrer');
+    }
 
-    case 'th':
-    case 'td':
-      switch (attrName) {
-        case 'style':
-          switch (value) {
-            case 'text-align:center;':
-            case 'text-align:left;':
-            case 'text-align:right;':
-              return true;
-            default:
-              return false;
-          }
-        default:
-          return false;
-      }
-
-    default:
-      return false;
-  }
+    // add `list-style:none` for 'task-list-item's
+    if (
+      'li' === tagName &&
+      element.getAttribute('class') === 'task-list-item'
+    ) {
+      element.setAttribute('style', 'list-style: none;');
+    }
+  },
 };
 
 /**
- * Determine if the given tag and its children
- * should be removed entirely from the DOM tree
+ * Creates a sanitizer that keeps only what the given rules allow
  *
- * @param node node being examined
- * @return whether the node is forbidden
+ * @param rules what to keep
+ * @returns functions that sanitize HTML into a string or a DOM tree
  */
-const isForbidden = (node: Element) => {
-  const tagName = node.nodeName.toLowerCase();
+export const createSanitizer = (rules: SanitizerRules): Sanitizer => {
+  const forbiddenTags = new Set(rules.forbiddenTags);
+  const attributes = new Map(
+    Object.entries(rules.attributes).map(([tagName, rule]) => [
+      tagName,
+      new Map(Object.entries(rule)),
+    ])
+  );
 
-  switch (tagName) {
-    case 'head':
-    case 'html':
-    case 'iframe':
-    case 'link':
-    case 'meta':
-    case 'object':
-    case 'script':
-    case 'style':
-      return true;
-    default:
-      return false;
-  }
+  const config = {
+    ALLOWED_TAGS: rules.allowedTags,
+    // the per-tag rules are applied in the `uponSanitizeAttribute` hook
+    ALLOWED_ATTR: [
+      ...new Set(Object.values(rules.attributes).flatMap(Object.keys)),
+    ],
+    ALLOW_ARIA_ATTR: false,
+    ALLOW_DATA_ATTR: false,
+    ADD_FORBID_CONTENTS: rules.forbiddenTags,
+    // DOMPurify's default list plus `simplenote:` for links between notes.
+    // Links and images have already been through url-safety by this point.
+    ALLOWED_URI_REGEXP:
+      /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|simplenote):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,
+  };
+
+  // A private instance so these hooks don't leak into other DOMPurify users
+  const purify = DOMPurify(window);
+
+  purify.addHook('uponSanitizeElement', (node, { tagName }) => {
+    // DOMPurify drops forbidden tags itself, so only check the rest
+    if (node.nodeType !== Node.ELEMENT_NODE || forbiddenTags.has(tagName)) {
+      return;
+    }
+
+    const element = node as Element;
+
+    if (
+      ('input' === tagName && 'checkbox' !== element.getAttribute('type')) ||
+      rules.isRemoved?.(element)
+    ) {
+      element.remove();
+    }
+  });
+
+  purify.addHook('uponSanitizeAttribute', (node, data) => {
+    const rule = attributes
+      .get(node.nodeName.toLowerCase())
+      ?.get(data.attrName);
+    if (!rule) {
+      data.keepAttr = false;
+      return;
+    }
+
+    const value = rule === true ? data.attrValue : rule(data.attrValue);
+
+    if (value === null) {
+      data.keepAttr = false;
+      return;
+    }
+
+    data.attrValue = value;
+  });
+
+  purify.addHook('afterSanitizeAttributes', (node) => {
+    // swap an image whose src we rejected for its alt text
+    if ('img' === node.nodeName.toLowerCase() && !node.hasAttribute('src')) {
+      const alt = node.getAttribute('alt') ?? '';
+      node.replaceWith(rules.imageText ? rules.imageText(alt) : alt);
+      return;
+    }
+
+    rules.transformElement?.(node);
+  });
+
+  // DOMPurify returns its input unchanged if it can't run, so fail closed
+  return {
+    toHtml: (html) => (purify.isSupported ? purify.sanitize(html, config) : ''),
+    toDom: (html) => {
+      const body = purify.isSupported
+        ? purify.sanitize(html, { ...config, RETURN_DOM: true })
+        : null;
+      // RETURN_DOM gives null for input it can't parse
+      return (body as HTMLElement | null) ?? document.createElement('body');
+    },
+  };
 };
 
-const replaceNodeWithText = (node: Element, text: string) => {
-  node.parentNode?.replaceChild(document.createTextNode(text), node);
-};
+const noteSanitizer = createSanitizer(noteRules);
 
 /**
  * Sanitizes input HTML for security and styling
@@ -190,147 +251,5 @@ const replaceNodeWithText = (node: Element, text: string) => {
  * @param content unverified HTML
  * @returns sanitized HTML
  */
-export const sanitizeHtml = (content: string) => {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(content, 'text/html');
-
-  // this will let us visit every single DOM node programmatically
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ALL, null);
-
-  /**
-   * we don't want to remove nodes while walking the tree
-   * or we'll invite data-race bugs. instead, we'll track
-   * which ones we want to remove then drop them at the end
-   *
-   * @type {Array<Node>} List of nodes to remove
-   */
-  const removeList = [];
-
-  /**
-   * unlike the remove list, these should be entirely
-   * eliminated and none of their children should be
-   * inserted into the final document
-   *
-   * @type {Array<Node>} List of nodes to eliminate
-   */
-  const forbiddenList = [];
-
-  /**
-   * nodes to replace in-place with a plain text node (e.g. an image
-   * whose src we rejected, swapped for its alt text).
-   *
-   * @type {Array<{ node: Element; text: string }>} List of nodes to textify
-   */
-  const replaceWithTextList = [];
-
-  // walk over every DOM node
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Element;
-
-    if (isForbidden(node)) {
-      forbiddenList.push(node);
-      continue;
-    }
-
-    if (!isAllowedTag(node)) {
-      removeList.push(node);
-      continue;
-    }
-
-    const tagName = node.nodeName.toLowerCase();
-
-    // strip out anything not explicitly allowed
-    //
-    // Node.attributes is a NamedNodeMap, not an Array
-    // so it has no Array methods and the Attr nodes' indexes may differ
-    //
-    // Note that we must iterate twice because Node.attributes is
-    // a live collection and we will introduce bugs if we remove
-    // as we go on the first pass.
-    //
-    // @see https://developer.mozilla.org/en-US/docs/Web/API/Element/attributes
-    filter(node.attributes, ({ name, value }) => {
-      if (isAllowedAttr(tagName, name, value)) {
-        return false;
-      }
-
-      return true;
-    }).forEach(({ name }) => node.removeAttribute(name));
-
-    if ('img' === tagName) {
-      const src = normalizeSafeImageSrc(node.getAttribute('src'));
-
-      if (!src) {
-        replaceWithTextList.push({
-          node,
-          text: node.getAttribute('alt') ?? '',
-        });
-        continue;
-      }
-
-      node.setAttribute('src', src);
-    }
-
-    // of course, all links need to be normalized since
-    // they now exist inside of our new context
-    const hrefAttribute =
-      'a' === tagName && normalizeSafeLinkHref(node.getAttribute('href'));
-    if ('a' === tagName && 'string' === typeof hrefAttribute) {
-      node.setAttribute('href', hrefAttribute);
-
-      if (!hrefAttribute.startsWith('mailto:')) {
-        node.setAttribute('target', '_blank');
-        node.setAttribute('rel', 'external noopener noreferrer');
-      }
-    }
-
-    // add `list-style:none` for 'task-list-item's
-    if ('li' === tagName && node.getAttribute('class') === 'task-list-item') {
-      node.setAttribute('style', 'list-style: none;');
-    }
-  }
-
-  // eliminate the forbidden tags and drop their children
-  forbiddenList.forEach((node) => {
-    try {
-      node?.parentNode?.removeChild(node);
-    } catch (e) {
-      // this one could have existed
-      // under a node that we already removed,
-      // which would lead to a failure right now
-      // this is fine, just continue along
-    }
-  });
-
-  // remove the unwanted tags and transfer
-  // their children up a level in their place
-  removeList.forEach((node) => {
-    const parent = node.parentNode;
-    let child;
-
-    try {
-      while ((child = node.firstChild)) {
-        parent?.insertBefore(child, node);
-      }
-
-      parent?.removeChild(node);
-    } catch (e) {
-      // this one could have originally existed
-      // under a node that we already removed,
-      // which would lead to a failure right now
-      // this is fine, just continue along
-    }
-  });
-
-  // textify nodes
-  replaceWithTextList.forEach(({ node, text }) => {
-    try {
-      replaceNodeWithText(node, text);
-    } catch (e) {
-      // the node may have lived under a forbidden/removed ancestor
-      // that no longer exists; if so there's nothing left to replace
-    }
-  });
-
-  return doc.body.innerHTML;
-};
+export const sanitizeHtml = (content: string): string =>
+  noteSanitizer.toHtml(content);

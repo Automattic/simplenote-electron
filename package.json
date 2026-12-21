@@ -125,6 +125,7 @@
     "cookie": "1.0.2",
     "core-js": "3.40.0",
     "date-fns": "4.1.0",
+    "dompurify": "3.5.1",
     "electron-fetch": "1.9.1",
     "electron-progressbar": "2.2.1",
     "electron-updater": "6.8.11",

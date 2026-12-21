@@ -25,12 +25,12 @@ class EvernoteImporter extends EventEmitter {
 
     // We will always process only the first item in the array
     const file = filesArray[0];
-    if (!file || !file.path) {
+    if (!file) {
       this.emit('status', 'error', 'Could not find Evernote export file.');
       return;
     }
 
-    if (!file.path || !endsWith(file.path.toLowerCase(), '.enex')) {
+    if (!endsWith(file.name.toLowerCase(), '.enex')) {
       this.emit('status', 'error', 'An Evernote .enex file is required.');
       return;
     }
@@ -66,7 +66,10 @@ class EvernoteImporter extends EventEmitter {
     };
 
     window.electron?.receive('noteImportChannel', addNotesToApp);
-    window.electron?.send('importNotes', file.path);
+    if (!window.electron?.importEvernote(file)) {
+      window.electron?.removeListener('noteImportChannel');
+      this.emit('status', 'error', 'Could not find Evernote export file.');
+    }
   };
 
   getConvertedDate = (dateString) => {

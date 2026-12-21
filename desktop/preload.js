@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer, remote } = require('electron');
+const { contextBridge, ipcRenderer, remote, webUtils } = require('electron');
 
 const validChannels = [
   'appCommand',
@@ -6,7 +6,6 @@ const validChannels = [
   'clearCookies',
   'closeWindow',
   'editorCommand',
-  'importNotes',
   'noteImportChannel',
   'reallyCloseWindow',
   'reload',
@@ -41,6 +40,15 @@ const electronAPI = {
       case 2:
         return 'logout';
     }
+  },
+  // Import an Evernote export the user chose or dropped, by its path on disk
+  importEvernote: (file) => {
+    const filePath = webUtils.getPathForFile(file);
+    if (!filePath) {
+      return false;
+    }
+    ipcRenderer.send('importNotes', filePath);
+    return true;
   },
   send: (channel, data) => {
     // allowed channels

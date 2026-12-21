@@ -92,49 +92,46 @@ export const NotePreview: FunctionComponent<Props> = ({
   useEffect(() => {
     const preview = previewNode.current;
     const handleClick = (event: MouseEvent) => {
-      for (
-        let node = event.target as Node | null;
-        node !== null;
-        node = node.parentNode
-      ) {
-        if (!(node instanceof HTMLElement)) {
-          continue;
-        }
+      // the elements the click passed through, inside the preview
+      const path = event.composedPath();
+      const previewIndex = preview ? path.indexOf(preview) : -1;
+      const anchor = path
+        .slice(0, Math.max(previewIndex, 0))
+        .find(
+          (node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement
+        );
 
-        if (node.tagName === 'A') {
-          event.preventDefault();
-          event.stopPropagation();
+      if (anchor) {
+        event.preventDefault();
+        event.stopPropagation();
 
-          const tag = node as HTMLAnchorElement;
-
-          // Intercept internal links
-          if (tag.href.startsWith('simplenote://note/')) {
-            const match = /^simplenote:\/\/note\/(.+)$/.exec(tag.href);
-            if (!match) {
-              return;
-            }
-
-            const [fullMatch, linkedNoteId] = match;
-            // if we try to open a note that doesn't exist in local state,
-            // then we annoyingly close the open note without opening anything else
-            // implicit else: links that aren't openable will just do nothing
-            if (notes.has(linkedNoteId as T.EntityId)) {
-              openNote(linkedNoteId as T.EntityId);
-            }
+        // Intercept internal links
+        if (anchor.href.startsWith('simplenote://note/')) {
+          const match = /^simplenote:\/\/note\/(.+)$/.exec(anchor.href);
+          if (!match) {
             return;
           }
 
-          // skip internal note links (e.g. anchor links, footnotes)
-          if (!isSameDocumentLink(tag.href)) {
-            const href = normalizeSafeLinkHref(tag.href);
-
-            if (href) {
-              viewExternalUrl(href);
-            }
+          const [fullMatch, linkedNoteId] = match;
+          // if we try to open a note that doesn't exist in local state,
+          // then we annoyingly close the open note without opening anything else
+          // implicit else: links that aren't openable will just do nothing
+          if (notes.has(linkedNoteId as T.EntityId)) {
+            openNote(linkedNoteId as T.EntityId);
           }
-
           return;
         }
+
+        // skip internal note links (e.g. anchor links, footnotes)
+        if (!isSameDocumentLink(anchor.href)) {
+          const href = normalizeSafeLinkHref(anchor.href);
+
+          if (href) {
+            viewExternalUrl(href);
+          }
+        }
+
+        return;
       }
 
       // There are times when showdown will put lists inside of the same
@@ -199,7 +196,7 @@ export const NotePreview: FunctionComponent<Props> = ({
       renderTarget.textContent = '';
       renderToNode(nextPreview, note!.content, searchQuery).then(() => {
         if (version === renderVersion.current) {
-          renderTarget.innerHTML = nextPreview.innerHTML;
+          renderTarget.replaceChildren(...nextPreview.childNodes);
         }
       });
     } else {

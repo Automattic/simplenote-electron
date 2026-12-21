@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.27.3]
+
+### Fixes
+
+- Fixed importing Evernote files in the desktop app
+- Security and stability improvements
+
 ## [v2.27.2]
 
 ### Enhancements
