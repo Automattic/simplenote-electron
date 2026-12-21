@@ -64,7 +64,7 @@ For example, we might send _spies_ in a test file and this is fine according to 
 Leave the type of `DispatchProps` relaxed to keep this flexibility.
 
 Most components don't utilize any form of local state and so we don't need to define such a type for the sake of having the type.
-Similarly, if there are no props being passed down from a parent component there's no need to creaet `OwnProps`.
+Similarly, if there are no props being passed down from a parent component there's no need to create `OwnProps`.
 As a general rule if you find yourself creating an empty type then you should be able to leave it out.
 
 In this example our component only depends on a single value from app state and so the only type we're creating is `StateProps`.
