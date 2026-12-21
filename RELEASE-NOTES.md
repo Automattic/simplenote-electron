@@ -5,6 +5,7 @@
 ### Enhancements
 
 - Improved performance and energy use by doing less work while the app is idle [#3390](https://github.com/Automattic/simplenote-electron/pull/3390)
+- Added an indicator to the note list for notes shared with collaborators (props @Ramoo25) [#3526](https://github.com/Automattic/simplenote-electron/issues/3526)
 
 ### Fixes
 
