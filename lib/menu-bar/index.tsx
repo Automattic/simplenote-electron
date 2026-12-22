@@ -53,6 +53,9 @@ export const MenuBar: FunctionComponent<Props> = ({
     case 'trash':
       placeholder = 'Trash';
       break;
+    case 'shared':
+      placeholder = 'Collaborate';
+      break;
     case 'untagged':
       placeholder = 'Untagged Notes';
       break;

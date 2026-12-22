@@ -9,6 +9,7 @@ import TagList from '../tag-list';
 import NotesIcon from '../icons/notes';
 import TrashIcon from '../icons/trash';
 import SettingsIcon from '../icons/settings';
+import SharedIcon from '../icons/shared';
 import UntaggedNotesIcon from '../icons/untagged-notes';
 import { viewExternalUrl } from '../utils/url-utils';
 import actions from '../state/actions';
@@ -29,6 +30,7 @@ type DispatchProps = {
   onFocusTrapDeactivate: () => any;
   onSettings: () => any;
   onShowAllNotes: () => any;
+  onShowSharedNotes: () => any;
   onShowUntaggedNotes: () => any;
   selectTrash: () => any;
   showKeyboardShortcuts: () => any;
@@ -67,7 +69,7 @@ export class NavigationBar extends Component<Props> {
   isSelected = ({
     selectedRow,
   }: {
-    selectedRow: 'all' | 'trash' | 'untagged';
+    selectedRow: 'all' | 'trash' | 'untagged' | 'shared';
   }) => {
     return this.props.collection.type === selectedRow;
   };
@@ -79,6 +81,7 @@ export class NavigationBar extends Component<Props> {
       onAbout,
       onSettings,
       onShowAllNotes,
+      onShowSharedNotes,
       onShowUntaggedNotes,
       tags,
     } = this.props;
@@ -108,6 +111,12 @@ export class NavigationBar extends Component<Props> {
               isSelected={this.isSelected({ selectedRow: 'trash' })}
               label="Trash"
               onClick={this.onSelectTrash}
+            />
+            <NavigationBarItem
+              icon={<SharedIcon />}
+              isSelected={this.isSelected({ selectedRow: 'shared' })}
+              label="Collaborate"
+              onClick={this.props.onShowSharedNotes}
             />
             <NavigationBarItem
               icon={<SettingsIcon />}
@@ -183,6 +192,7 @@ const mapDispatchToProps: S.MapDispatch<DispatchProps> = {
   onAbout: () => actions.ui.showDialog('ABOUT'),
   onFocusTrapDeactivate: actions.ui.toggleNavigation,
   onShowAllNotes: actions.ui.showAllNotes,
+  onShowSharedNotes: actions.ui.selectShared,
   onShowUntaggedNotes: actions.ui.showUntaggedNotes,
   onSettings: () => actions.ui.showDialog('SETTINGS'),
   selectTrash: actions.ui.selectTrash,

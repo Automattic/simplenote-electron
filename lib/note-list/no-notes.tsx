@@ -2,6 +2,7 @@ import React, { Component } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 import NotesIcon from '../icons/notes';
+import SharedIcon from '../icons/shared';
 import TagIcon from '../icons/tag';
 import TrashIcon from '../icons/trash';
 import UntaggedNotesIcon from '../icons/untagged-notes';
@@ -57,6 +58,12 @@ const NoNotes = () => {
         return {
           message: 'Your trash is empty',
           icon: <TrashIcon />,
+          button: null,
+        };
+      case 'shared':
+        return {
+          message: 'No shared notes',
+          icon: <SharedIcon />,
           button: null,
         };
       case 'untagged':

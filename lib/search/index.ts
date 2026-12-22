@@ -20,6 +20,7 @@ type SearchNote = {
   modificationDate: number;
   isPinned: boolean;
   isTrashed: boolean;
+  isShared: boolean;
 };
 
 type SearchState = {
@@ -42,6 +43,7 @@ const toSearchNote = (note: Partial<T.Note>): SearchNote => ({
   creationDate: note.creationDate ?? Date.now() / 1000,
   modificationDate: note.modificationDate ?? Date.now() / 1000,
   isPinned: note.systemTags?.includes('pinned') ?? false,
+  isShared: note.systemTags?.includes('shared') ?? false,
   isTrashed: !!note.deleted,
 });
 
@@ -216,6 +218,10 @@ export const middleware: S.Middleware = (store) => {
 
       const showTrash = collection.type === 'trash';
       if (showTrash !== note.isTrashed) {
+        continue;
+      }
+
+      if (collection.type === 'shared' && !note.isShared) {
         continue;
       }
 

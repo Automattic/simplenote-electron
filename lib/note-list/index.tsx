@@ -164,6 +164,8 @@ const sidebarTitle = (
       return openedTag;
     case 'trash':
       return 'Trash';
+    case 'shared':
+      return 'Collaborate';
     case 'untagged':
       return 'Untagged Notes';
     default:
