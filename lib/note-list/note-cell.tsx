@@ -3,6 +3,7 @@ import { connect } from 'react-redux';
 import classNames from 'classnames';
 
 import PublishIcon from '../icons/published-small';
+import SharedIcon from '../icons/shared-small';
 import SmallPinnedIcon from '../icons/pinned-small';
 import SmallSyncIcon from '../icons/sync-small';
 import { decorateWith, makeFilterDecorator } from './decorators';
@@ -86,6 +87,7 @@ export class NoteCell extends Component<Props> {
     const { title, preview } = noteTitleAndPreview(note, searchQuery);
     const isPinned = note.systemTags.includes('pinned');
     const isPublished = !!note.publishURL;
+    const isShared = note.systemTags.includes('shared');
     const recentlyUpdated =
       lastUpdated - this.createdAt > 1000 && Date.now() - lastUpdated < 1200;
     const classes = classNames('note-list-item', {
@@ -93,6 +95,7 @@ export class NoteCell extends Component<Props> {
       'note-list-item-pinned': isPinned,
       'note-recently-updated': recentlyUpdated,
       'published-note': isPublished,
+      'shared-note': isShared,
     });
 
     const pinnerClasses = classNames('note-list-item-pinner', {
@@ -159,6 +162,11 @@ export class NoteCell extends Component<Props> {
             {isPublished && (
               <span className="note-list-item-published-icon">
                 <PublishIcon />
+              </span>
+            )}
+            {isShared && (
+              <span className="note-list-item-shared-icon">
+                <SharedIcon />
               </span>
             )}
           </div>

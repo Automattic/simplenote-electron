@@ -127,6 +127,9 @@ export const middleware: S.Middleware = (store) => {
       case 'SELECT_TRASH':
         record('list_trash_viewed');
         break;
+      case 'SELECT_SHARED':
+        record('list_shared_viewed');
+        break;
       case 'setAccountName':
         analytics.initialize(action.accountName);
         record('user_signed_in');

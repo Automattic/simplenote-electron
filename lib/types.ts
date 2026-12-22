@@ -54,7 +54,8 @@ export type Collection =
   | { type: 'all' }
   | { type: 'tag'; tagName: TagName }
   | { type: 'trash' }
-  | { type: 'untagged' };
+  | { type: 'untagged' }
+  | { type: 'shared' };
 
 ///////////////////////////////////////
 // Simperium Types

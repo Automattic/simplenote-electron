@@ -96,6 +96,7 @@ export type SelectNote = Action<'SELECT_NOTE', { noteId: T.EntityId }>;
 export type SelectNoteAbove = Action<'SELECT_NOTE_ABOVE'>;
 export type SelectNoteBelow = Action<'SELECT_NOTE_BELOW'>;
 export type SelectTrash = Action<'SELECT_TRASH'>;
+export type SelectShared = Action<'SELECT_SHARED'>;
 export type SetAnalytics = Action<'SET_ANALYTICS', { allowAnalytics: boolean }>;
 export type SetUnsyncedNoteIds = Action<
   'SET_UNSYNCED_NOTE_IDS',

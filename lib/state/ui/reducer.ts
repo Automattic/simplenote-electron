@@ -122,6 +122,8 @@ const collection: A.Reducer<T.Collection> = (
     }
     case 'SELECT_TRASH':
       return { type: 'trash' };
+    case 'SELECT_SHARED':
+      return { type: 'shared' };
     case 'SHOW_ALL_NOTES':
       return { type: 'all' };
     case 'SHOW_UNTAGGED_NOTES':
@@ -187,6 +189,7 @@ const editingTags: A.Reducer<boolean> = (state = false, action) => {
     case 'SELECT_NOTE':
     case 'OPEN_TAG':
     case 'SELECT_TRASH':
+    case 'SELECT_SHARED':
     case 'SHOW_ALL_NOTES':
     case 'SHOW_UNTAGGED_NOTES':
     case 'NAVIGATION_TOGGLE':
@@ -365,6 +368,7 @@ const showNavigation: A.Reducer<boolean> = (state = false, action) => {
 
     case 'OPEN_TAG':
     case 'SELECT_TRASH':
+    case 'SELECT_SHARED':
     case 'SHOW_ALL_NOTES':
     case 'SHOW_UNTAGGED_NOTES':
       return false;

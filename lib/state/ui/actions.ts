@@ -88,6 +88,10 @@ export const selectTrash: A.ActionCreator<A.SelectTrash> = () => ({
   type: 'SELECT_TRASH',
 });
 
+export const selectShared: A.ActionCreator<A.SelectShared> = () => ({
+  type: 'SELECT_SHARED',
+});
+
 export const showAllNotes: A.ActionCreator<A.ShowAllNotes> = () => ({
   type: 'SHOW_ALL_NOTES',
 });
