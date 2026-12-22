@@ -199,7 +199,8 @@
   }
 
   .note-list-item-pending-changes,
-  .note-list-item-published-icon {
+  .note-list-item-published-icon,
+  .note-list-item-shared-icon {
     padding: 0 4px;
     color: var(--foreground-color);
 
@@ -247,7 +248,8 @@
     }
 
     .note-list-item-pending-changes,
-    .note-list-item-published-icon {
+    .note-list-item-published-icon,
+    .note-list-item-shared-icon {
       color: var(--primary-color);
     }
 
