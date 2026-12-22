@@ -521,6 +521,10 @@ export const middleware: S.Middleware = (store) => {
         searchState.collection = { type: 'all' };
         return next(withSearch(action));
 
+      case 'SELECT_SHARED':
+        searchState.collection = { type: 'shared' };
+        return next(withSearch(action));
+
       case 'SHOW_UNTAGGED_NOTES':
         searchState.collection = { type: 'untagged' };
         return next(withSearch(action));
