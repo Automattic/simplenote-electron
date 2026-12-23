@@ -73,3 +73,89 @@ describe('NoteContentEditor markdown decoration refresh', () => {
     expect(instance.setDecorators).not.toHaveBeenCalled();
   });
 });
+
+describe('NoteContentEditor context menu paste', () => {
+  const originalClipboard = Object.getOwnPropertyDescriptor(
+    navigator,
+    'clipboard'
+  );
+
+  const mockClipboard = (clipboard: unknown) =>
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: clipboard,
+    });
+
+  const makeEditor = () => ({
+    focus: jest.fn(),
+    trigger: jest.fn(),
+    getSelections: jest.fn(() => [{}]),
+    executeEdits: jest.fn(() => true),
+    pushUndoStop: jest.fn(),
+  });
+
+  const paste = async (editor: ReturnType<typeof makeEditor>) => {
+    const instance: any = new NoteContentEditor({} as any);
+    instance.editor = editor;
+    await instance.pasteFromClipboard();
+  };
+
+  const denied = () => new DOMException('Not allowed', 'NotAllowedError');
+
+  afterEach(() => {
+    if (originalClipboard) {
+      Object.defineProperty(navigator, 'clipboard', originalClipboard);
+    } else {
+      delete (navigator as any).clipboard;
+    }
+  });
+
+  it('does not ask again after the browser paste prompt is dismissed', async () => {
+    const readText = jest.fn().mockResolvedValue('text');
+    mockClipboard({ read: jest.fn().mockRejectedValue(denied()), readText });
+    const editor = makeEditor();
+
+    await paste(editor);
+
+    expect(readText).not.toHaveBeenCalled();
+    expect(editor.executeEdits).not.toHaveBeenCalled();
+    expect(editor.trigger).not.toHaveBeenCalled();
+  });
+
+  it('does not fall back to the Monaco paste when readText is denied', async () => {
+    mockClipboard({ readText: jest.fn().mockRejectedValue(denied()) });
+    const editor = makeEditor();
+
+    await paste(editor);
+
+    expect(editor.trigger).not.toHaveBeenCalled();
+  });
+
+  it('still falls back to readText when read fails for another reason', async () => {
+    const readText = jest.fn().mockResolvedValue('text');
+    mockClipboard({
+      read: jest.fn().mockRejectedValue(new DOMException('', 'DataError')),
+      readText,
+    });
+    const editor = makeEditor();
+
+    await paste(editor);
+
+    expect(readText).toHaveBeenCalledTimes(1);
+    expect(editor.executeEdits).toHaveBeenCalledTimes(1);
+    expect(editor.trigger).not.toHaveBeenCalled();
+  });
+
+  it('still falls back to the Monaco paste without the clipboard API', async () => {
+    mockClipboard(undefined);
+    const editor = makeEditor();
+
+    await paste(editor);
+
+    expect(editor.trigger).toHaveBeenCalledWith(
+      'contextMenu',
+      'editor.action.clipboardPasteAction',
+      null
+    );
+  });
+});

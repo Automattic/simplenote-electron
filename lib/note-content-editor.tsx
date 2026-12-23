@@ -179,6 +179,9 @@ type CommandPaletteState = {
   selectedIndex: number;
 };
 
+const isClipboardAccessDenied = (error: unknown) =>
+  (error as DOMException | null)?.name === 'NotAllowedError';
+
 export class NoteContentEditor extends Component<Props> {
   bootTimer: ReturnType<typeof setTimeout> | null = null;
   editor: Editor.IStandaloneCodeEditor | null = null;
@@ -804,15 +807,21 @@ export class NoteContentEditor extends Component<Props> {
 
     editor.focus();
 
-    const markdown = await this.readClipboardMarkdown();
+    try {
+      const markdown = await this.readClipboardMarkdown();
 
-    if (markdown && insertMarkdownPaste(editor, markdown)) {
-      return;
-    }
+      if (markdown && insertMarkdownPaste(editor, markdown)) {
+        return;
+      }
 
-    const text = await this.readClipboardText();
+      const text = await this.readClipboardText();
 
-    if (text !== null && insertMarkdownPaste(editor, text)) {
+      if (text !== null && insertMarkdownPaste(editor, text)) {
+        return;
+      }
+    } catch {
+      // Clipboard access was denied. Firefox and Safari ask the user to confirm
+      // each read, so trying another method would ask again after a dismissal.
       return;
     }
 
@@ -824,7 +833,10 @@ export class NoteContentEditor extends Component<Props> {
       return await clipboardItemsHtmlToMarkdown(
         await navigator.clipboard?.read?.()
       );
-    } catch {
+    } catch (error) {
+      if (isClipboardAccessDenied(error)) {
+        throw error;
+      }
       return null;
     }
   };
@@ -832,7 +844,10 @@ export class NoteContentEditor extends Component<Props> {
   readClipboardText = async (): Promise<string | null> => {
     try {
       return (await navigator.clipboard?.readText?.()) ?? null;
-    } catch {
+    } catch (error) {
+      if (isClipboardAccessDenied(error)) {
+        throw error;
+      }
       return null;
     }
   };

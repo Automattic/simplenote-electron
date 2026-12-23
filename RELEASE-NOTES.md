@@ -6,6 +6,7 @@
 
 - Fixed pasting into the tag field replacing the text already there [#3533](https://github.com/Automattic/simplenote-electron/pull/3533)
 - Fixed text pasted from some apps, like code editors, picking up stray backslashes and losing its indentation [#3427](https://github.com/Automattic/simplenote-electron/issues/3427)
+- Fixed the browser's paste confirmation coming back after being dismissed when pasting from the editor's context menu [#3535](https://github.com/Automattic/simplenote-electron/pull/3535)
 
 ## [v2.27.3]
 
