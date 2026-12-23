@@ -39,6 +39,36 @@ const getCaretPosition = (
   return range.toString().length;
 };
 
+// The element's text before and after the selection (or caret)
+const getTextAroundSelection = (element: Node): [string, string] => {
+  const text = element.textContent ?? '';
+  const selection = window.getSelection();
+
+  if (
+    !selection ||
+    selection.rangeCount < 1 ||
+    !element.contains(selection.getRangeAt(0).commonAncestorContainer)
+  ) {
+    return [text, ''];
+  }
+
+  const { startContainer, startOffset, endContainer, endOffset } =
+    selection.getRangeAt(0);
+
+  const before = document.createRange();
+  before.selectNodeContents(element);
+  before.setEnd(startContainer, startOffset);
+
+  const after = document.createRange();
+  after.selectNodeContents(element);
+  after.setStart(endContainer, endOffset);
+
+  return [before.toString(), after.toString()];
+};
+
+const isTooLong = (tag: string) =>
+  tagHashOf(tag as T.TagName).length > MAX_TAG_HASH_LENGTH;
+
 type OwnProps = {
   inputRef: (ref: RefObject<HTMLDivElement>) => any;
   onChange: (tagName: string, callback: () => any) => any;
@@ -197,14 +227,15 @@ export class TagInput extends Component<Props> {
     });
   };
 
-  onInput = (value: string, { moveCaretToEndOfValue = false } = {}) => {
+  onInput = (
+    value: string,
+    caretPosition = getCaretPosition(this.inputField)
+  ) => {
     if (this.state.isComposing) {
       return;
     }
 
-    this.caretPosition = moveCaretToEndOfValue
-      ? value.length
-      : getCaretPosition(this.inputField);
+    this.caretPosition = caretPosition;
     this.props.onChange(value.trim(), this.focusInput);
   };
 
@@ -223,19 +254,26 @@ export class TagInput extends Component<Props> {
       clipboardText = window.clipboardData.getData('Text'); // IE11
     }
 
-    // Convert spaces/commas to submitted tags
-    const tags = clipboardText.split(/\s|,|\n/);
-    const filteredTags = tags.filter(
-      (tag) => tagHashOf(tag).length <= MAX_TAG_HASH_LENGTH
-    );
-    const submittedTags = filteredTags.slice(0, filteredTags.length - 1);
-    const [pendingTag] = filteredTags.slice(filteredTags.length - 1);
-
-    submittedTags.filter(Boolean).forEach(this.props.onSelect);
-    this.onInput(pendingTag, { moveCaretToEndOfValue: true });
-
     event.preventDefault();
     event.stopPropagation();
+
+    // Insert the pasted text at the caret, replacing any selected text
+    const [before, after] = getTextAroundSelection(event.currentTarget);
+    const tags = clipboardText
+      .split(/\s|,/)
+      .map((tag) => (isTooLong(tag) ? '' : tag));
+    tags[0] = before + tags[0];
+    tags[tags.length - 1] += after;
+
+    // Don't lose the existing text if the pasted text doesn't fit
+    if (tags.some(isTooLong)) {
+      return;
+    }
+
+    // Convert spaces/commas to submitted tags
+    const pendingTag = tags.pop() ?? '';
+    tags.filter(Boolean).forEach(this.props.onSelect);
+    this.onInput(pendingTag, pendingTag.length - after.length);
   };
 
   storeInput = (ref: RefObject<HTMLDivElement> | null) => {
