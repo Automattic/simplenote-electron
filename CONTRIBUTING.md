@@ -1,4 +1,4 @@
-## Redux and Typescript
+## Redux and TypeScript
 
 The Redux store shall be fully-typed to provide safety and to enable auto-completion and automated bug-discovery in an IDE.
 Please follow these examples when creating new parts of app state and when connecting through `react-redux`.
@@ -29,7 +29,7 @@ import * as T from '../types';
 
 There are multiple legitimate ways to _type_ a React component.
 In this project we shall explicitly define the prop types by separating out the props we expect to be passed down from a parent component, to come from app state, to dispatch actions, and to be used internally in component state.
-The names match the terminology used by `react-redux`
+The names match the terminology used by `react-redux`.
 
 ```ts
 import * as T from '../types';
@@ -64,7 +64,7 @@ For example, we might send _spies_ in a test file and this is fine according to 
 Leave the type of `DispatchProps` relaxed to keep this flexibility.
 
 Most components don't utilize any form of local state and so we don't need to define such a type for the sake of having the type.
-Similarly, if there are no props being passed down from a parent component there's no need to creaet `OwnProps`.
+Similarly, if there are no props being passed down from a parent component there's no need to create `OwnProps`.
 As a general rule if you find yourself creating an empty type then you should be able to leave it out.
 
 In this example our component only depends on a single value from app state and so the only type we're creating is `StateProps`.
@@ -81,7 +81,7 @@ Should we use `this.state` inside a component then we shall create its type.
 
 ```ts
 type ComponentState = {
-  entryText: state;
+  entryText: string;
   isComposing: boolean;
 };
 ```
@@ -115,7 +115,7 @@ const mapStateToProps: S.MapState<StateProps, OwnProps> = (state, ownProps) => (
 		: state.ui.filteredNotes.slice(0, 10)
 })
 
-const mapDispatchToProps: S.DispatchProps<DispatchProps> = {
+const mapDispatchToProps: S.MapDispatch<DispatchProps> = {
 	createNote: () => actionCreators.newNote({content: ''}),
 	trashNote,
 }
@@ -136,43 +136,43 @@ Use the `Reducer` helper type to define the type of the property being added to 
 import * as A from '../action-types';
 import * as T from '../../types';
 
-const listMode = A.Reducer<T.ListDisplayMode> = (state = 'compact', action) => {
-	switch (action.type) {
-		case 'SET_LIST_DISPLAY_MODE':
-			return action.displayMode;
-		default:
-			return state;
-	}
-}
+const listMode: A.Reducer<T.ListDisplayMode> = (state = 'comfy', action) => {
+  switch (action.type) {
+    case 'SET_LIST_DISPLAY_MODE':
+      return action.displayMode;
+    default:
+      return state;
+  }
+};
 
 const loginAttempts: A.Reducer<number> = (state = 0, action) => {
-	switch (action.type) {
-		case 'LOGIN_SUBMIT':
-			return state + 1;
-		case 'SET_AUTH':
-			return action.status === 'authorized' ? 0 : state;
-		default:
-			return state;
-	}
-}
+  switch (action.type) {
+    case 'LOGIN_SUBMIT':
+      return state + 1;
+    case 'SET_AUTH':
+      return action.status === 'authorized' ? 0 : state;
+    default:
+      return state;
+  }
+};
 
 const selectedNote: A.Reducer<T.EntityId | null> = (state = null, action) => {
-	switch (action.type) {
-		case 'CREATE_NOTE':
-			return action.noteId;
+  switch (action.type) {
+    case 'CREATE_NOTE':
+      return action.noteId;
 
-		case 'TRASH_NOTE':
-			return null;
+    case 'TRASH_NOTE':
+      return null;
 
-		default:
-			return state;
-	}
-}
+    default:
+      return state;
+  }
+};
 ```
 
 ### Creating Action Types
 
-Each state transition in the app should follow a semantically-oriented Redux ction.
+Each state transition in the app should follow a semantically-oriented Redux action.
 When creating new actions add the _type_ specifying that action in `action-types`.
 
 ```ts
@@ -204,7 +204,7 @@ import * as A from '../action-types';
 import * as T from '../../types';
 
 const setListMode: A.ActionCreator<A.SetListMode> = (
-  mode: T.ListDisplaymode
+  mode: T.ListDisplayMode
 ) => ({
   type: 'SET_LIST_DISPLAY_MODE',
   displayMode: mode,
