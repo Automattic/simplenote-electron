@@ -373,3 +373,72 @@ describe('insertMarkdownPaste', () => {
     expect(editor.pushUndoStop).not.toHaveBeenCalled();
   });
 });
+
+describe('htmlToMarkdown with common sources', () => {
+  it.each([
+    [
+      'Microsoft Word',
+      '<p class=MsoNormal>Hello <b>world</b><o:p></o:p></p><p class=MsoNormal><i>Second</i> line</p>',
+      'Hello **world**\n\n*Second* line',
+    ],
+    [
+      'a web article',
+      '<article><h2>Title</h2><p>Text with <a href="https://example.com/a" title="t">a link</a> and <img src="https://example.com/i.png" alt="pic" width="20">.</p></article>',
+      '## Title\n\nText with [a link](https://example.com/a) and ![pic](https://example.com/i.png).',
+    ],
+    [
+      'GitHub task lists and code',
+      '<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" checked disabled> done</li><li class="task-list-item"><input type="checkbox" disabled> todo</li></ul><div class="highlight highlight-source-js"><pre><code class="language-js">let a = 1;</code></pre></div>',
+      '- [x] done\n- [ ] todo\n\n```js\nlet a = 1;\n```',
+    ],
+    [
+      'a table',
+      '<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>',
+      '| A | B |\n| --- | --- |\n| 1 | 2 |',
+    ],
+    [
+      'a numbered list that starts past one',
+      '<ol start="4"><li>four</li><li>five</li></ol>',
+      '4. four\n5. five',
+    ],
+    [
+      'Apple Notes',
+      '<div><b>Heading</b></div><div>line one</div><div><br></div><div>line two</div>',
+      '**Heading**\n\nline one\n\nline two',
+    ],
+    [
+      'a page with hidden text',
+      '<p>Visible <span hidden>hidden</span><span style="display:none">gone</span> text</p>',
+      'Visible text',
+    ],
+    [
+      'strikethrough tags',
+      '<p><s>old</s> <del>older</del> <strike>oldest</strike></p>',
+      '~~old~~ ~~older~~ ~~oldest~~',
+    ],
+    [
+      'headings, quotes and inline formatting',
+      '<h1>One</h1><h3>Three</h3><blockquote><p>Quoted <em>em</em> <i>i</i></p></blockquote><hr><p><code>code</code> <strong>strong</strong> <b>b</b></p>',
+      '# One\n\n### Three\n\n> Quoted *em* *i*\n\n---\n\n`code` **strong** **b**',
+    ],
+    [
+      'a section container',
+      '<section><p>Inside section</p></section>',
+      'Inside section',
+    ],
+    [
+      'tags Markdown has no syntax for',
+      '<p>H<sub>2</sub>O, <kbd>Ctrl</kbd>, <cite>Book</cite>, <ins>new</ins></p>',
+      'H2O, Ctrl, Book, new',
+    ],
+    [
+      'an email link',
+      '<p><a href="mailto:me@example.com">Email me</a></p>',
+      '[Email me](mailto:me@example.com)',
+    ],
+    ['plain text', 'just some text', 'just some text'],
+    ['a nested list', '<ul><li>a<ul><li>b</li></ul></li></ul>', '- a\n    - b'],
+  ])('converts HTML from %s', (_name, html, markdown) => {
+    expect(htmlToMarkdown(html)).toBe(markdown);
+  });
+});

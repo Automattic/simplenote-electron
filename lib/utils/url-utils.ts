@@ -11,7 +11,7 @@ const state = (() => {
   const isRunningElectron = window && has(window, 'process.versions.electron');
   const openExternalUrl = isRunningElectron
     ? getBoundElectronOpener()
-    : window.open.bind(window);
+    : (url: string) => window.open(url, '_blank', 'noopener,noreferrer');
 
   return { isRunningElectron, openExternalUrl };
 })();

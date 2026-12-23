@@ -1,17 +1,18 @@
 # Ruby dependency surface
-Gemfile*              @Automattic/apps-infra-tooling
-.bundle/              @Automattic/apps-infra-tooling
-.rubocop*.yml         @Automattic/apps-infra-tooling
-fastlane/             @Automattic/apps-infra-tooling
+Gemfile*              @Automattic/apps-infrastructure
+.bundle/              @Automattic/apps-infrastructure
+.rubocop*.yml         @Automattic/apps-infrastructure
+fastlane/             @Automattic/apps-infrastructure
 
 # CI and automation
-.buildkite/           @Automattic/apps-infra-tooling
-.github/dependabot.yml @Automattic/apps-infra-tooling
+.buildkite/           @Automattic/apps-infrastructure
+.github/dependabot.yml @Automattic/apps-infrastructure
+.gitleaks*            @Automattic/apps-infrastructure
 
 # Toolchain and environment pins
-.ruby-version         @Automattic/apps-infra-tooling
-.xcode-version        @Automattic/apps-infra-tooling
-.nvmrc                @Automattic/apps-infra-tooling
+.ruby-version         @Automattic/apps-infrastructure
+.xcode-version        @Automattic/apps-infrastructure
+.nvmrc                @Automattic/apps-infrastructure
 
 # Secrets
-.configure-files/     @Automattic/apps-infra-tooling
+.configure-files/     @Automattic/apps-infrastructure

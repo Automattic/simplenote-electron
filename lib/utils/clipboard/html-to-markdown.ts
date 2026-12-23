@@ -1,69 +1,13 @@
 import TurndownService from 'turndown';
 
+import { createSanitizer, noteRules } from '../sanitize-html';
+import type { SanitizerRules } from '../sanitize-html';
 import { withCheckboxCharacters } from '../task-transform';
 import { normalizeSafeImageSrc, normalizeSafeLinkHref } from '../url-safety';
-
-const forbiddenTags = new Set([
-  'audio',
-  'canvas',
-  'embed',
-  'form',
-  'head',
-  'html',
-  'iframe',
-  'link',
-  'math',
-  'meta',
-  'object',
-  'script',
-  'style',
-  'svg',
-  'template',
-  'video',
-]);
 
 const hiddenClassNames = ['hidden', 'sr-only', 'visually-hidden'];
 const languageClassPrefix = 'language-';
 const supportedLanguageName = /^[a-zA-Z0-9_-]+$/;
-
-const allowedTags = new Set([
-  'a',
-  'article',
-  'b',
-  'br',
-  'blockquote',
-  'body',
-  'code',
-  'del',
-  'div',
-  'em',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'hr',
-  'i',
-  'img',
-  'input',
-  'li',
-  'ol',
-  'p',
-  'pre',
-  's',
-  'section',
-  'span',
-  'strike',
-  'strong',
-  'table',
-  'tbody',
-  'td',
-  'th',
-  'thead',
-  'tr',
-  'ul',
-]);
 
 export const SIMPLENOTE_SOURCE_HTML_MARKER =
   '<!--simplenote-clipboard-source:v1-->';
@@ -124,144 +68,71 @@ const isHidden = (node: Element): boolean => {
   );
 };
 
-const safeLink = (href: string | null): string | null => {
-  return normalizeSafeLinkHref(href);
+export const collapseWhitespace = (text: string) =>
+  text.replace(/\s+/g, ' ').trim();
+
+const languageClass = (value: string): string | null =>
+  value
+    .split(/[\t\n\f\r ]+/)
+    .find(
+      (className) =>
+        className.startsWith(languageClassPrefix) &&
+        supportedLanguageName.test(className.slice(languageClassPrefix.length))
+    ) ?? null;
+
+/**
+ * Rules for HTML on the clipboard, both pasted in and copied out
+ */
+export const clipboardRules: SanitizerRules = {
+  ...noteRules,
+  allowedTags: [
+    // Markdown has no syntax for these, so keep only their text
+    ...noteRules.allowedTags.filter(
+      (tag) =>
+        !['cite', 'dd', 'dt', 'ins', 'kbd', 'sub', 'sup', 'tt'].includes(tag)
+    ),
+    // a container browsers include in copied selections
+    'section',
+    // converted to Markdown strikethrough
+    'strike',
+  ],
+  // keep text that isn't page content, like form values, out of pastes
+  forbiddenTags: [...noteRules.forbiddenTags, 'canvas', 'embed', 'form'],
+  // only what Markdown can express: no titles, sizes, classes or styles
+  attributes: {
+    a: { href: normalizeSafeLinkHref },
+    img: { alt: true, src: normalizeSafeImageSrc },
+    input: { checked: true, type: true },
+    ol: { start: (start) => (/^\d+$/.test(start) ? start : null) },
+  },
+  // alt text can span lines in other apps' HTML
+  imageText: collapseWhitespace,
+  // web pages and documents often include text that isn't shown
+  isRemoved: isHidden,
+  // no link targets or list styles: those only matter in the preview
+  transformElement: undefined,
 };
 
-const safeImageSource = (src: string | null): string | null => {
-  return normalizeSafeImageSrc(src);
-};
-
-const replaceNodeWithText = (node: Element, text: string) => {
-  node.parentNode?.replaceChild(document.createTextNode(text), node);
-};
-
-const unwrapNode = (node: Element) => {
-  const parent = node.parentNode;
-
-  if (!parent) {
-    return;
-  }
-
-  while (node.firstChild) {
-    parent.insertBefore(node.firstChild, node);
-  }
-
-  parent.removeChild(node);
-};
-
-const textForUnsafeImage = (node: Element) => {
-  const alt = node.getAttribute('alt')?.trim().replace(/\s+/g, ' ');
-
-  return alt ? alt : '';
-};
-
-const prepareHtmlForMarkdown = (html: string): HTMLElement => {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(html, 'text/html');
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT);
-  const nodes: Element[] = [];
-
-  while (walker.nextNode()) {
-    nodes.push(walker.currentNode as Element);
-  }
-
-  nodes.forEach((node) => {
-    const tagName = node.nodeName.toLowerCase();
-
-    if (!node.parentNode) {
+const pasteSanitizer = createSanitizer({
+  ...clipboardRules,
+  attributes: {
+    ...clipboardRules.attributes,
+    // keeps the language of fenced code blocks
+    code: { class: languageClass },
+  },
+  // checkboxes become Markdown task syntax, but only in list items
+  transformElement: (element) => {
+    if ('input' !== element.nodeName.toLowerCase()) {
       return;
     }
 
-    if (isHidden(node) || forbiddenTags.has(tagName)) {
-      node.parentNode.removeChild(node);
-      return;
+    if (element.closest('li')) {
+      element.replaceWith(element.hasAttribute('checked') ? '[x] ' : '[ ] ');
+    } else {
+      element.remove();
     }
-
-    if (!allowedTags.has(tagName)) {
-      unwrapNode(node);
-      return;
-    }
-
-    if (tagName === 'a') {
-      const href = safeLink(node.getAttribute('href'));
-      Array.from(node.attributes).forEach(({ name }) =>
-        node.removeAttribute(name)
-      );
-
-      if (href) {
-        node.setAttribute('href', href);
-      }
-      return;
-    }
-
-    if (tagName === 'img') {
-      const src = safeImageSource(node.getAttribute('src'));
-      const alt = node.getAttribute('alt') ?? '';
-
-      if (!src) {
-        replaceNodeWithText(node, textForUnsafeImage(node));
-        return;
-      }
-
-      Array.from(node.attributes).forEach(({ name }) =>
-        node.removeAttribute(name)
-      );
-      node.setAttribute('src', src);
-      node.setAttribute('alt', alt);
-      return;
-    }
-
-    if (tagName === 'input') {
-      if (node.getAttribute('type') !== 'checkbox' || !node.closest('li')) {
-        node.parentNode.removeChild(node);
-        return;
-      }
-
-      replaceNodeWithText(node, node.hasAttribute('checked') ? '[x] ' : '[ ] ');
-      return;
-    }
-
-    if (tagName === 'ol') {
-      const start = node.getAttribute('start');
-      Array.from(node.attributes).forEach(({ name }) =>
-        node.removeAttribute(name)
-      );
-
-      if (start && /^\d+$/.test(start)) {
-        node.setAttribute('start', start);
-      }
-      return;
-    }
-
-    if (tagName === 'code') {
-      const language = Array.from(node.classList)
-        .map((className) =>
-          className.startsWith(languageClassPrefix)
-            ? className.slice(languageClassPrefix.length)
-            : null
-        )
-        .find(
-          (language) =>
-            language !== null && supportedLanguageName.test(language)
-        );
-      Array.from(node.attributes).forEach(({ name }) =>
-        node.removeAttribute(name)
-      );
-
-      if (language) {
-        node.setAttribute('class', `language-${language}`);
-      }
-      return;
-    }
-
-    Array.from(node.attributes).forEach(({ name }) =>
-      node.removeAttribute(name)
-    );
-  });
-
-  return doc.body;
-};
+  },
+});
 
 const tableCellText = (cell: Element) =>
   (cell.textContent ?? '').replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
@@ -342,7 +213,7 @@ turndownService.addRule('strikethrough', {
 turndownService.addRule('links', {
   filter: 'a',
   replacement: (content, node) => {
-    const href = safeLink((node as TurndownNode).getAttribute('href'));
+    const href = (node as TurndownNode).getAttribute('href');
     const text = content.trim();
 
     if (!text) {
@@ -357,12 +228,7 @@ turndownService.addRule('images', {
   filter: 'img',
   replacement: (content, node) => {
     const element = node as TurndownNode;
-    const src = safeImageSource(element.getAttribute('src'));
-
-    if (!src) {
-      return element.getAttribute('alt') ?? '';
-    }
-
+    const src = element.getAttribute('src') ?? '';
     const alt = (element.getAttribute('alt') ?? '')
       .replace(/[\r\n]+/g, ' ')
       .replace(/[[\]]/g, '');
@@ -381,9 +247,9 @@ export const htmlToMarkdown = (html: string): string | null => {
     return null;
   }
 
-  const prepared = prepareHtmlForMarkdown(html);
-
-  return normalizeMarkdown(turndownService.turndown(prepared));
+  return normalizeMarkdown(
+    turndownService.turndown(pasteSanitizer.toDom(html))
+  );
 };
 
 export const hasSimplenoteSourceHtmlMarker = (

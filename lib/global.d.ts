@@ -5,6 +5,7 @@ import * as S from './state';
 
 type ElectronAPI = {
   confirmLogout: (changes: string) => 'export' | 'reconsider' | 'logout';
+  importEvernote: (file: File) => boolean;
   send: (channel: string, data?: unknown) => void;
   receive: (channel: string, callback: (data: any) => void) => void;
   removeListener: (channel: string) => void;

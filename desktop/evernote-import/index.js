@@ -3,6 +3,7 @@ const { JSDOM } = require('jsdom');
 const { parseISO } = require('date-fns/parseISO');
 const { endsWith, get } = require('lodash');
 const fs = require('fs');
+const path = require('path');
 const enmlToMarkdown = require('./enml-to-markdown');
 
 const getConvertedDate = (dateString) => {
@@ -16,7 +17,11 @@ const getConvertedDate = (dateString) => {
 };
 
 const importNotes = (filePath, mainWindow) => {
-  if (!filePath || !endsWith(filePath.toLowerCase(), '.enex')) {
+  if (
+    typeof filePath !== 'string' ||
+    !path.isAbsolute(filePath) ||
+    !endsWith(filePath.toLowerCase(), '.enex')
+  ) {
     return;
   }
 
@@ -84,7 +89,11 @@ const importNotes = (filePath, mainWindow) => {
   });
 
   // Read the file via stream
-  fs.createReadStream(filePath).pipe(saxStream);
+  fs.createReadStream(filePath)
+    .on('error', () => {
+      mainWindow.webContents.send('noteImportChannel', { error: true });
+    })
+    .pipe(saxStream);
 };
 
 module.exports = importNotes;

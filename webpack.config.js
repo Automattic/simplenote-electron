@@ -33,6 +33,23 @@ function getConfig() {
   return config;
 }
 
+// Only used for production builds that serve their own index.html (desktop,
+// over file://): the dev server needs eval for source maps, and
+// app.simplenote.com serves its own page.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' https: data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self' https://app.simplenote.com https://auth.simperium.com https://api.simperium.com wss://api.simperium.com https://*.ingest.sentry.io",
+  "worker-src 'self' blob:",
+  "frame-src 'none'",
+  "form-action 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+].join('; ');
+
 module.exports = () => {
   const isDevMode = process.env.NODE_ENV === 'development';
   const config = getConfig();
@@ -40,6 +57,11 @@ module.exports = () => {
   return {
     context: __dirname + '/lib',
     mode: isDevMode ? 'development' : 'production',
+    optimization: {
+      // webpack's HTML minifier unquotes attributes, and app.simplenote.com
+      // can't extract the bundle URL from an unquoted `index.html`.
+      minimizeOptions: { html: false },
+    },
     devtool:
       process.env.SOURCEMAP || (isDevMode && 'eval-cheap-module-source-map'),
     entry: ['./boot'],
@@ -124,6 +146,8 @@ module.exports = () => {
         'build-reference': spawnSync('git', ['describe', '--always', '--dirty'])
           .stdout.toString('utf8')
           .replace('\n', ''),
+        'content-security-policy':
+          isDevMode || config.is_app_engine ? null : contentSecurityPolicy,
         favicon: process.cwd() + '/resources/images/favicon.ico',
         'node-version': process.version,
         template: 'index.ejs',

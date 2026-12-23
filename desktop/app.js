@@ -20,8 +20,50 @@ const platform = require('./detect/platform');
 const updater = require('./updater');
 const { isDev } = require('./env');
 const contextMenu = require('./context-menu');
+const { fileUrlForPath, guardFileRequests } = require('./file-guard');
 
 require('module').globalPaths.push(path.resolve(path.join(__dirname)));
+
+const externalProtocols = ['http:', 'https:', 'mailto:'];
+
+/**
+ * Opens a URL in the user's default app, but only for web and mail links
+ *
+ * @param {string} url URL requested by the renderer
+ */
+const openExternalUrl = (url) => {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch (e) {
+    return;
+  }
+
+  if (externalProtocols.includes(parsed.protocol)) {
+    shell.openExternal(parsed.href);
+  }
+};
+
+/**
+ * Whether a URL is the WordPress.com OAuth authorize page that the
+ * renderer's "Log in with WordPress.com" button sends us to
+ *
+ * @param {string} url URL requested by the renderer
+ * @returns {boolean} whether the URL is the authorize page
+ */
+const isWordPressAuthorizeUrl = (url) => {
+  try {
+    const { origin, pathname, username, password } = new URL(url);
+    return (
+      origin === 'https://public-api.wordpress.com' &&
+      pathname === '/oauth2/authorize' &&
+      !username &&
+      !password
+    );
+  } catch (e) {
+    return false;
+  }
+};
 
 module.exports = function main() {
   // Keep a global reference of the window object, if you don't, the window will
@@ -54,11 +96,12 @@ module.exports = function main() {
     });
   });
 
+  const appFolder = path.join(__dirname, '..', 'dist');
   const url =
     // DEV_SERVER is a string: the Makefile passes "false" by default
     isDev && process.env.DEV_SERVER === 'true'
       ? 'http://localhost:4000' // TODO: find a solution to use host and port based on make config.
-      : 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
+      : fileUrlForPath(path.join(appFolder, 'index.html'));
 
   const activateWindow = function () {
     // Only allow a single window
@@ -150,10 +193,21 @@ module.exports = function main() {
     });
 
     ipcMain.on('wpLogin', function (event, wpLoginUrl) {
-      shell.openExternal(wpLoginUrl);
+      if (
+        event.senderFrame !== mainWindow.webContents.mainFrame ||
+        !isWordPressAuthorizeUrl(wpLoginUrl)
+      ) {
+        return;
+      }
+
+      openExternalUrl(wpLoginUrl);
     });
 
     ipcMain.on('importNotes', function (event, filePath) {
+      if (event.senderFrame !== mainWindow.webContents.mainFrame) {
+        return;
+      }
+
       importNotes(filePath, mainWindow);
     });
 
@@ -164,7 +218,7 @@ module.exports = function main() {
     mainWindowState.manage(mainWindow);
 
     mainWindow.webContents.setWindowOpenHandler((details) => {
-      shell.openExternal(details.url);
+      openExternalUrl(details.url);
       return { action: 'deny' };
     });
 
@@ -272,6 +326,7 @@ module.exports = function main() {
 
   // This method will be called when Electron has finished
   // initialization and is ready to create browser windows.
+  app.on('ready', () => guardFileRequests(session.defaultSession, appFolder));
   app.on('ready', activateWindow);
   app.on('ready', () => app.setAppUserModelId('com.automattic.simplenote'));
   app.on('activate', activateWindow);

@@ -5,7 +5,7 @@ module.exports = {
       appVersion: 'foo',
     },
   },
-  roots: ['desktop', 'lib', 'scripts'],
+  roots: ['.agents', 'desktop', 'lib', 'scripts'],
   testEnvironment: 'jsdom',
   testRegex: '(/test/.*\\.[jt]sx?)|(test\\.[jt]sx?)$',
 };
