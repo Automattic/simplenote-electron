@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixes
+
+- Fixed pasting into the tag field replacing the text already there
+
 ## [v2.27.3]
 
 ### Fixes
