@@ -4,7 +4,7 @@
 
 ### Fixes
 
-- Fixed pasting into the tag field replacing the text already there
+- Fixed pasting into the tag field replacing the text already there [#3533](https://github.com/Automattic/simplenote-electron/pull/3533)
 
 ## [v2.27.3]
 
