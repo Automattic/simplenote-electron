@@ -5,6 +5,7 @@
 ### Fixes
 
 - Fixed text pasted from some apps, like code editors, picking up stray backslashes and losing its indentation [#3427](https://github.com/Automattic/simplenote-electron/issues/3427)
+- Fixed the browser's paste confirmation coming back after being dismissed when pasting from the editor's context menu
 
 ## [v2.27.3]
 
