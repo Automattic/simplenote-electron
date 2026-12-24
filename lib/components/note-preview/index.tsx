@@ -15,6 +15,11 @@ import {
   normalizeSafeLinkHref,
 } from '../../utils/url-safety';
 import { warmMarkdownRenderer } from '../../utils/render-note-to-html';
+import {
+  addCodeCopyButtons,
+  copyCodeBlock,
+  copyCodeButtonClassName,
+} from './code-copy-buttons';
 
 import actions from '../../state/actions';
 
@@ -95,11 +100,25 @@ export const NotePreview: FunctionComponent<Props> = ({
       // the elements the click passed through, inside the preview
       const path = event.composedPath();
       const previewIndex = preview ? path.indexOf(preview) : -1;
-      const anchor = path
-        .slice(0, Math.max(previewIndex, 0))
-        .find(
-          (node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement
-        );
+      const clickedNodes = path.slice(0, Math.max(previewIndex, 0));
+
+      const copyButton = clickedNodes.find(
+        (node): node is HTMLButtonElement =>
+          node instanceof HTMLButtonElement &&
+          node.classList.contains(copyCodeButtonClassName)
+      );
+
+      if (copyButton) {
+        event.preventDefault();
+        event.stopPropagation();
+
+        copyCodeBlock(copyButton);
+        return;
+      }
+
+      const anchor = clickedNodes.find(
+        (node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement
+      );
 
       if (anchor) {
         event.preventDefault();
@@ -197,6 +216,7 @@ export const NotePreview: FunctionComponent<Props> = ({
       renderToNode(nextPreview, note!.content, searchQuery).then(() => {
         if (version === renderVersion.current) {
           renderTarget.replaceChildren(...nextPreview.childNodes);
+          addCodeCopyButtons(renderTarget);
         }
       });
     } else {

@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react';
 
 import { NotePreview } from './';
+import { copyCodeButtonClassName } from './code-copy-buttons';
 import { viewExternalUrl } from '../../utils/url-utils';
 
 import * as T from '../../types';
@@ -168,5 +169,54 @@ describe('NotePreview', () => {
         )
       ).toEqual(['socks'])
     );
+  });
+
+  describe('code blocks', () => {
+    const codeNote = makeNote(
+      'Run `npm test` first.\n\n```sh\nnpm ci\nnpm test\n```'
+    );
+    let writeText: jest.Mock;
+
+    beforeEach(() => {
+      writeText = jest.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText },
+      });
+    });
+
+    afterEach(() => {
+      delete (navigator as { clipboard?: Clipboard }).clipboard;
+    });
+
+    it('copies a code block with its copy button', async () => {
+      const { editNote, getByRole, openNote, preview } = renderPreview({
+        note: codeNote,
+      });
+
+      const button = await waitFor(() =>
+        getByRole('button', { name: 'Copy code to clipboard' })
+      );
+      expect(
+        preview.querySelectorAll(`.${copyCodeButtonClassName}`)
+      ).toHaveLength(1);
+
+      fireEvent.click(button);
+
+      expect(writeText).toHaveBeenCalledWith('npm ci\nnpm test');
+      await waitFor(() => expect(button.textContent).toBe('Copied!'));
+      expect(editNote).not.toHaveBeenCalled();
+      expect(openNote).not.toHaveBeenCalled();
+      expect(viewExternalUrl).not.toHaveBeenCalled();
+    });
+
+    it('does not add copy buttons to the source text', () => {
+      const { preview } = renderPreview({
+        note: codeNote,
+        showRenderedView: false,
+      });
+
+      expect(preview.querySelector(`.${copyCodeButtonClassName}`)).toBe(null);
+    });
   });
 });

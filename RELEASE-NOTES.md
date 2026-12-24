@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Enhancements
+
+- Added a copy button to code blocks in the Markdown preview [#3182](https://github.com/Automattic/simplenote-electron/issues/3182)
+
 ### Fixes
 
 - Fixed pasting into the tag field replacing the text already there [#3533](https://github.com/Automattic/simplenote-electron/pull/3533)
