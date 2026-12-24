@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Enhancements
+
+- Added a confirmation dialog before emptying the Trash [#3509](https://github.com/Automattic/simplenote-electron/pull/3509)
+
 ### Fixes
 
 - Fixed pasting into the tag field replacing the text already there [#3533](https://github.com/Automattic/simplenote-electron/pull/3533)
