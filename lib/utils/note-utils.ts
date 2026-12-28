@@ -57,7 +57,7 @@ const getPreview = (content: string, searchQuery?: string) => {
     // use only the first term of a multi-term query
     if (terms.length > 0) {
       const firstTerm = terms[0].toLocaleLowerCase();
-      const leadingChars = 30 - firstTerm.length;
+      const leadingChars = Math.max(0, 30 - firstTerm.length);
 
       // prettier-ignore
       const regExp = new RegExp(
