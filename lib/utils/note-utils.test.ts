@@ -37,6 +37,14 @@ describe('noteTitleAndPreview', () => {
     });
   });
 
+  it('should show the text around a search term longer than 30 characters', () => {
+    const url = 'https://example.com/a/very/long/link';
+    note.content = `My title\nFirst\nSecond\nThird\nThe link is ${url} here`;
+    note.systemTags = [];
+    const result = noteTitleAndPreview(note, url);
+    expect(result.preview).toContain(`${url} here`);
+  });
+
   // Test that it doesn't trigger the bug in `remove-markdown`
   // See https://github.com/stiang/remove-markdown/issues/35
   it('should complete in a reasonable amount of time', () => {
