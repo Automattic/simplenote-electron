@@ -36,6 +36,7 @@ class TextFileImporter extends EventEmitter {
 
       // Limit file size we will read to 1mb
       if (file.size > 1000000) {
+        this.emit('status', 'error', 'File should be less than 1 MB.');
         return;
       }
 
