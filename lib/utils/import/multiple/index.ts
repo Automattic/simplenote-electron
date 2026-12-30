@@ -43,19 +43,27 @@ class MultipleImporter extends EventEmitter {
     }
 
     let importersCompleted = 0;
-    let totalImporters = 0;
+    let hasSucceeded = false;
+    const totalImporters = filesArray.length;
 
     const importerListener = (done) => (type, arg) => {
-      if (type === 'complete') {
-        importersCompleted++;
-        importedNoteCount += arg;
-        if (totalImporters === importersCompleted) {
-          this.emit('status', 'complete', importedNoteCount);
-        }
-        done();
-      } else {
+      if (type !== 'complete' && type !== 'error') {
         this.emit('status', type, arg);
+        return;
       }
+
+      if (type === 'error') {
+        this.emit('status', type, arg);
+      } else {
+        hasSucceeded = true;
+        importedNoteCount += arg;
+      }
+
+      importersCompleted++;
+      if (totalImporters === importersCompleted && hasSucceeded) {
+        this.emit('status', 'complete', importedNoteCount);
+      }
+      done();
     };
 
     // Loop through each of the set of files to import and process them with the appropriate importer
@@ -70,7 +78,6 @@ class MultipleImporter extends EventEmitter {
 
         for (let x = 0; x < files.length; x++) {
           await new Promise((resolve) => {
-            totalImporters++;
             const listener = importerListener(() => {
               importer.off('status', listener);
               resolve(true);
