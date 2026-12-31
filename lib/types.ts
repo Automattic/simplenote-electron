@@ -75,6 +75,7 @@ export type DialogType =
   | { type: 'SHARE' }
   | {
       type: 'TRASH-TAG-CONFIRMATION';
+      tagHash: TagHash;
       tagName: TagName;
     };
 export type LineLength = 'full' | 'narrow';

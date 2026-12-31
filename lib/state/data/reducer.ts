@@ -449,9 +449,15 @@ export const tags: A.Reducer<Map<T.TagHash, T.Tag>> = (
       return next;
     }
 
+    case 'TRASH_DUPLICATE_TAG': {
+      const next = new Map(state);
+      next.delete(action.tagHash);
+      return next.set(action.keptTagHash, action.keptTag);
+    }
+
     case 'TRASH_TAG': {
       const next = new Map(state);
-      return next.delete(t(action.tagName)) ? next : state;
+      return next.delete(action.tagHash) ? next : state;
     }
 
     default:

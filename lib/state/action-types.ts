@@ -229,9 +229,13 @@ export type SetSystemTag = Action<
   'SET_SYSTEM_TAG',
   { note: T.NoteEntity; tagName: T.SystemTag; shouldHaveTag: boolean }
 >;
+export type TrashDuplicateTag = Action<
+  'TRASH_DUPLICATE_TAG',
+  { tagHash: T.TagHash; keptTagHash: T.TagHash; keptTag: T.Tag }
+>;
 export type TrashTag = Action<
   'TRASH_TAG',
-  { tagName: T.TagName; remainingTags?: number }
+  { tagHash: T.TagHash; tagName: T.TagName; remainingTags?: number }
 >;
 
 /*
@@ -441,6 +445,7 @@ export type ActionType =
   | ToggleSpellcheck
   | ToggleTagDrawer
   | ToggleTagEditing
+  | TrashDuplicateTag
   | TrashNote
   | TrashTag
   | TrashOpenNote

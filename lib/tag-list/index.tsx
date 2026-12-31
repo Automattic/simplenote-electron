@@ -31,7 +31,7 @@ type DispatchProps = {
   onEditTags: () => any;
   openTag: (tagName: T.TagName) => any;
   reorderTag: (tagName: T.TagName, newIndex: number) => any;
-  trashTag: (tagName: T.TagName) => any;
+  trashTag: (tagHash: T.TagHash, tagName: T.TagName) => any;
 };
 
 type Props = StateProps & DispatchProps;
@@ -53,7 +53,7 @@ const SortableTag = SortableElement(
     isSelected: boolean;
     selectTag: (tagName: T.TagName) => any;
     theme: 'light' | 'dark';
-    trashTag: (tagName: T.TagName) => any;
+    trashTag: (tagHash: T.TagHash, tagName: T.TagName) => any;
     value: [T.TagHash, T.Tag];
   }) => (
     <li
@@ -71,7 +71,7 @@ const SortableTag = SortableElement(
       />
       {editingActive && (
         <button className="icon-button button-trash">
-          <TrashIcon onClick={() => trashTag(tag.name)} />
+          <TrashIcon onClick={() => trashTag(tagHash, tag.name)} />
         </button>
       )}
       {editingActive && allowReordering && (
@@ -99,7 +99,7 @@ const SortableTagList = SortableContainer(
     openTag: (tagName: T.TagName) => any;
     sortTagsAlpha: boolean;
     theme: 'light' | 'dark';
-    trashTheTag: (tagName: T.TagName) => any;
+    trashTheTag: (tagHash: T.TagHash, tagName: T.TagName) => any;
   }) => (
     <ul className="tag-list-items">
       {items.map((value, index) => (
@@ -210,8 +210,9 @@ const mapDispatchToProps: S.MapDispatch<DispatchProps> = {
     tagName,
     newIndex,
   }),
-  trashTag: (tagName) =>
+  trashTag: (tagHash, tagName) =>
     showDialog('TRASH-TAG-CONFIRMATION', {
+      tagHash,
       tagName,
     }),
 };
