@@ -139,6 +139,7 @@ export const middleware: S.Middleware = (store) => {
       case 'TRASH_OPEN_NOTE':
         record('editor_note_deleted');
         break;
+      case 'TRASH_DUPLICATE_TAG':
       case 'TRASH_TAG':
         record('list_tag_deleted');
         break;

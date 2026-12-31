@@ -7,7 +7,7 @@ import { withTag } from '../../utils/tag-hash';
 import type * as A from '../action-types';
 import type * as S from '../';
 import type * as T from '../../types';
-import { numberOfNonEmailTags, openedTag } from '../selectors';
+import { duplicateOfTag, numberOfNonEmailTags, openedTag } from '../selectors';
 
 export const middleware: S.Middleware =
   (store) =>
@@ -105,13 +105,32 @@ export const middleware: S.Middleware =
           noteId: state.ui.openedNote,
         });
 
-      case 'TRASH_TAG':
-        return state.data.tags.has(tagHashOf(action.tagName))
-          ? next({
-              ...action,
-              remainingTags: numberOfNonEmailTags(state) - 1,
-            })
-          : null;
+      case 'TRASH_TAG': {
+        if (!state.data.tags.has(action.tagHash)) {
+          return null;
+        }
+
+        const duplicate = duplicateOfTag(state, action.tagHash, action.tagName);
+        if (!duplicate) {
+          return next({
+            ...action,
+            remainingTags: numberOfNonEmailTags(state) - 1,
+          });
+        }
+
+        // notes refer to tags by name, so they keep the tag as long as another
+        // one has the same name. That one has to end up under the current hash
+        // if there is one, otherwise the duplicate would be created again
+        const [duplicateHash, keptTag] = duplicate;
+        const isCurrentHash = action.tagHash === tagHashOf(action.tagName);
+
+        return next({
+          type: 'TRASH_DUPLICATE_TAG',
+          tagHash: isCurrentHash ? duplicateHash : action.tagHash,
+          keptTagHash: isCurrentHash ? action.tagHash : duplicateHash,
+          keptTag,
+        });
+      }
 
       default:
         return next(action);

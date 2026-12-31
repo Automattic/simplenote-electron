@@ -8,18 +8,20 @@ import type * as S from '../../state';
 import type * as T from '../../types';
 
 type OwnProps = {
+  tagHash: T.TagHash;
   tagName: T.TagName;
 };
 
 type DispatchProps = {
   closeDialog: () => any;
-  trashTag: (tagName: T.TagName) => any;
+  trashTag: (tagHash: T.TagHash, tagName: T.TagName) => any;
 };
 
 type Props = OwnProps & DispatchProps;
 
 const TrashTagConfirmation: FunctionComponent<Props> = ({
   closeDialog,
+  tagHash,
   tagName,
   trashTag,
 }) => (
@@ -36,7 +38,7 @@ const TrashTagConfirmation: FunctionComponent<Props> = ({
       <button
         autoFocus
         className="button-primary delete-tag"
-        onClick={() => trashTag(tagName)}
+        onClick={() => trashTag(tagHash, tagName)}
       >
         Delete Tag
       </button>
@@ -45,8 +47,9 @@ const TrashTagConfirmation: FunctionComponent<Props> = ({
 );
 
 const mapDispatchToProps: S.MapDispatch<DispatchProps> = {
-  trashTag: (tagName) => ({
+  trashTag: (tagHash, tagName) => ({
     type: 'TRASH_TAG',
+    tagHash,
     tagName,
   }),
   closeDialog: actions.ui.closeDialog,

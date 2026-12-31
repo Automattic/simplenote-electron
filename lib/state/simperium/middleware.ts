@@ -417,8 +417,13 @@ export const initSimperium =
           queuePreferencesUpdate('preferences-key' as T.EntityId);
           return result;
 
+        case 'TRASH_DUPLICATE_TAG':
+          tagBucket.remove(action.tagHash);
+          queueTagUpdate(action.keptTagHash);
+          return result;
+
         case 'TRASH_TAG': {
-          tagBucket.remove(t(action.tagName));
+          tagBucket.remove(action.tagHash);
           nextState.data.notes.forEach((note, noteId) => {
             if (prevState.data.notes.get(noteId) !== note) {
               queueNoteUpdate(noteId);

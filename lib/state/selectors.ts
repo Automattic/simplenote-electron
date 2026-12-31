@@ -60,6 +60,22 @@ export const isDialogOpen = (state: S.State, name: T.DialogType['type']) =>
 export const numberOfNonEmailTags: S.Selector<number> = ({ data }) =>
   [...data.tags.values()].filter((tag) => !isEmailTag(tag.name)).length;
 
+/**
+ * Finds another tag which shares its name with the given one
+ *
+ * Tags created by other apps or older versions can be stored under
+ * a hash that differs from the one we compute from their name.
+ */
+export const duplicateOfTag: S.Selector<[T.TagHash, T.Tag] | undefined> = (
+  { data },
+  tagHash: T.TagHash,
+  tagName: T.TagName
+) =>
+  [...data.tags].find(
+    ([otherHash, { name }]) =>
+      otherHash !== tagHash && name && tagHashOf(name) === tagHashOf(tagName)
+  );
+
 export const noteCanonicalTags: S.Selector<T.TagName[]> = (
   { data },
   note: T.Note

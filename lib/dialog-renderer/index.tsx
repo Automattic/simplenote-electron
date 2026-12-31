@@ -69,6 +69,7 @@ export class DialogRenderer extends Component<Props> {
             ) : 'TRASH-TAG-CONFIRMATION' === dialog.type ? (
               <TrashTagConfirmation
                 key="trash-tag-confirmation"
+                tagHash={dialog.tagHash}
                 tagName={dialog.tagName}
               />
             ) : null}

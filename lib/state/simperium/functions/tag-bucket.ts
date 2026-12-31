@@ -17,7 +17,8 @@ export class TagBucket implements BucketStore<T.Tag> {
   get(tagId: T.EntityId, callback: EntityCallback<BucketObject<T.Tag>>) {
     const tag = this.store.getState().data.tags.get(tagId);
 
-    callback(null, { id: tagId, data: tag });
+    // a tag can be deleted while its update is still waiting to be synced
+    callback(null, tag && { id: tagId, data: tag });
   }
 
   find(query: {}, callback: EntitiesCallback<BucketObject<T.Tag>>) {

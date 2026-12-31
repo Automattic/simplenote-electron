@@ -144,6 +144,7 @@ const dialogs: A.Reducer<T.DialogType[]> = (state = [], action) => {
   switch (action.type) {
     case 'CLOSE_DIALOG':
       return state.slice(0, -1);
+    case 'TRASH_DUPLICATE_TAG':
     case 'TRASH_TAG':
       return state.filter((dialog) => dialog.type !== 'TRASH-TAG-CONFIRMATION');
     case 'REMOTE_TAG_DELETE':
@@ -151,7 +152,7 @@ const dialogs: A.Reducer<T.DialogType[]> = (state = [], action) => {
         (dialog) =>
           !(
             dialog.type === 'TRASH-TAG-CONFIRMATION' &&
-            tagHashOf(dialog.tagName) === action.tagHash
+            dialog.tagHash === action.tagHash
           )
       );
     case 'SHOW_DIALOG': {
@@ -409,11 +410,17 @@ const tagSuggestions: A.Reducer<T.TagHash[]> = (
   state = emptyList as T.TagHash[],
   action
 ) => {
-  if ('undefined' === typeof action.meta?.searchResults) {
-    return state;
-  }
+  const suggestions = action.meta?.searchResults?.tagHashes ?? state;
 
-  return action.meta.searchResults.tagHashes;
+  switch (action.type) {
+    // the search ran while the tag was still there
+    case 'TRASH_DUPLICATE_TAG':
+    case 'TRASH_TAG':
+      return suggestions.filter((tagHash) => tagHash !== action.tagHash);
+
+    default:
+      return suggestions;
+  }
 };
 
 export default combineReducers({
