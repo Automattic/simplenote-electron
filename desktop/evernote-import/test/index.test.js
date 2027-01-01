@@ -46,6 +46,14 @@ describe('importNotes', () => {
     ]);
   });
 
+  it('keeps the whole of a long note', async () => {
+    const body = 'long note '.repeat(15000) + 'the end';
+    const filePath = path.join(dir, 'long.enex');
+    fs.writeFileSync(filePath, enex.replace('Body', body));
+    const [{ note }] = await run(filePath);
+    expect(note.content).toBe(`A title\n${body}`);
+  });
+
   it('ignores relative paths', async () => {
     expect(await run('notes.enex')).toEqual([]);
   });
