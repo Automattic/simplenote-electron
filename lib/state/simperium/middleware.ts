@@ -233,6 +233,18 @@ export const initSimperium =
     const queueNoteUpdate = (noteId: T.EntityId, delay = 2000) =>
       noteQueue.add(noteId, Date.now() + delay);
 
+    // The queue is lost when the app closes, so send the edits which didn't
+    // make it out last time. Wait for remote changes to be applied first.
+    noteBucket.channel.once('ready', () =>
+      setTimeout(
+        () =>
+          getUnconfirmedChanges(getState()).notes.forEach((noteId) =>
+            queueNoteUpdate(noteId, 0)
+          ),
+        2000
+      )
+    );
+
     const hasRequestedRevisions = new Set<T.EntityId>();
 
     const tagQueue = new BucketQueue(tagBucket);
