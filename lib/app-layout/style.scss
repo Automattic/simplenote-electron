@@ -114,14 +114,15 @@
 }
 
 .app-layout__source-column {
-  width: $note-list-width;
+  position: relative;
+  width: var(--note-list-width, #{$note-list-width});
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
   transition: transform 200ms ease-in-out;
 
   @media only screen and (max-width: $medium) {
-    width: 300px;
+    width: min(var(--note-list-width, #{$note-list-width}), 300px);
   }
 
   @media only screen and (max-width: $single-column) {
@@ -154,5 +155,30 @@
     opacity: 0;
     z-index: -1;
     transition: $anim-transition;
+  }
+}
+
+.app-layout__divider {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+
+  &:hover,
+  &:focus-visible {
+    background-color: var(--highlight-color);
+  }
+
+  &:focus-visible {
+    outline: $focus-outline;
+    outline-offset: -2px;
+  }
+
+  @media only screen and (max-width: $single-column) {
+    display: none;
   }
 }
