@@ -27,6 +27,7 @@ const importNotes = (filePath, mainWindow) => {
 
   const saxStream = createStream(true, false);
   let currentNote = {}; // The current note we are parsing
+  let cdata = '';
 
   saxStream.on('error', function () {
     mainWindow.webContents.send('noteImportChannel', { error: true });
@@ -39,9 +40,15 @@ const importNotes = (filePath, mainWindow) => {
     }
   });
 
+  // Long notes arrive as several cdata events
   saxStream.on('cdata', (text) => {
+    cdata += text;
+  });
+
+  saxStream.on('closecdata', () => {
     // Note content in evernote exports lives in CDATA
-    const htmlDoc = new JSDOM(text);
+    const htmlDoc = new JSDOM(cdata);
+    cdata = '';
     // We're only interested in 'note' doctypes, like 'en-note'
     if (!endsWith(get(htmlDoc, 'window.document.doctype.name', ''), 'note')) {
       return;
