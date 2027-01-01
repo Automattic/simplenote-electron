@@ -10,6 +10,12 @@ import NoteRevisions from '../note-revisions';
 import TransitionDelayEnter from '../components/transition-delay-enter';
 import actions from '../state/actions';
 import * as selectors from '../state/selectors';
+import {
+  DEFAULT_NOTE_LIST_WIDTH,
+  MAX_NOTE_LIST_WIDTH,
+  MIN_NOTE_LIST_WIDTH,
+  clampNoteListWidth,
+} from '../utils/note-list-width';
 
 import * as S from '../state';
 import * as T from '../types';
@@ -35,6 +41,7 @@ type StateProps = {
   isSmallScreen: boolean;
   keyboardShortcuts: boolean;
   keyboardShortcutsAreOpen: boolean;
+  noteListWidth: number;
   openedNote: T.EntityId | null;
   openedRevision: T.Note | null;
   showNoteList: boolean;
@@ -43,19 +50,100 @@ type StateProps = {
 
 type DispatchProps = {
   hideKeyboardShortcuts: () => any;
+  setNoteListWidth: (noteListWidth: number) => any;
   showKeyboardShortcuts: () => any;
+};
+
+type State = {
+  // Width while a drag is in progress; committed to settings on release
+  // so dragging does not write to local storage on every pointer move.
+  dragNoteListWidth: number | null;
 };
 
 type Props = StateProps & DispatchProps;
 
-export class AppLayout extends Component<Props> {
+export class AppLayout extends Component<Props, State> {
+  state: State = { dragNoteListWidth: null };
+
+  sourceColumnRef = React.createRef<HTMLElement>();
   componentDidMount() {
     window.addEventListener('keydown', this.openKeybindingsHelp, false);
   }
 
   componentWillUnmount(): void {
     window.removeEventListener('keydown', this.openKeybindingsHelp, false);
+    this.removeDragListeners();
   }
+
+  removeDragListeners = () => {
+    window.removeEventListener('pointermove', this.onDividerPointerMove);
+    window.removeEventListener('pointerup', this.onDividerPointerUp);
+    window.removeEventListener('pointercancel', this.onDividerPointerUp);
+  };
+
+  onDividerPointerDown = (event: React.PointerEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    window.addEventListener('pointermove', this.onDividerPointerMove);
+    window.addEventListener('pointerup', this.onDividerPointerUp);
+    window.addEventListener('pointercancel', this.onDividerPointerUp);
+    this.onDividerPointerMove(event.nativeEvent);
+  };
+
+  onDividerPointerMove = (event: PointerEvent) => {
+    const column = this.sourceColumnRef.current;
+    if (!column) {
+      return;
+    }
+    const { left } = column.getBoundingClientRect();
+    this.setState({
+      dragNoteListWidth: clampNoteListWidth(
+        event.clientX - left,
+        window.innerWidth
+      ),
+    });
+  };
+
+  onDividerPointerUp = () => {
+    this.removeDragListeners();
+    const { dragNoteListWidth } = this.state;
+    if (dragNoteListWidth !== null) {
+      this.props.setNoteListWidth(dragNoteListWidth);
+      this.setState({ dragNoteListWidth: null });
+    }
+  };
+
+  onDividerKeyDown = (event: React.KeyboardEvent) => {
+    const step = event.shiftKey ? 50 : 10;
+    const current = clampNoteListWidth(this.props.noteListWidth);
+    let next: number | null = null;
+
+    switch (event.key) {
+      case 'ArrowLeft':
+        next = current - step;
+        break;
+      case 'ArrowRight':
+        next = current + step;
+        break;
+      case 'Home':
+        next = MIN_NOTE_LIST_WIDTH;
+        break;
+      case 'End':
+        next = MAX_NOTE_LIST_WIDTH;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    this.props.setNoteListWidth(clampNoteListWidth(next, window.innerWidth));
+  };
+
+  onDividerDoubleClick = () => {
+    this.props.setNoteListWidth(DEFAULT_NOTE_LIST_WIDTH);
+  };
 
   openKeybindingsHelp = (event: KeyboardEvent) => {
     if (!this.props.keyboardShortcuts) {
@@ -103,6 +191,10 @@ export class AppLayout extends Component<Props> {
 
     const editorVisible = !(showNoteList && isSmallScreen);
 
+    const noteListWidth = clampNoteListWidth(
+      this.state.dragNoteListWidth ?? this.props.noteListWidth
+    );
+
     const placeholder = (
       <TransitionDelayEnter delay={1000}>
         <div className="app-layout__placeholder">
@@ -115,12 +207,37 @@ export class AppLayout extends Component<Props> {
       <div
         className={mainClasses}
         aria-hidden={isNavigationOpen ? true : undefined}
+        style={
+          {
+            '--note-list-width': `${noteListWidth}px`,
+          } as React.CSSProperties
+        }
       >
         <Suspense fallback={placeholder}>
-          <aside aria-label="Notes list" className="app-layout__source-column">
+          <aside
+            aria-label="Notes list"
+            className="app-layout__source-column"
+            ref={this.sourceColumnRef}
+          >
             <MenuBar />
             <SearchField />
             <NoteList />
+            {!isFocusMode && (
+              <div
+                aria-label="Resize note list"
+                aria-orientation="vertical"
+                aria-valuemax={MAX_NOTE_LIST_WIDTH}
+                aria-valuemin={MIN_NOTE_LIST_WIDTH}
+                aria-valuenow={noteListWidth}
+                className="app-layout__divider"
+                onDoubleClick={this.onDividerDoubleClick}
+                onKeyDown={this.onDividerKeyDown}
+                onPointerDown={this.onDividerPointerDown}
+                role="separator"
+                tabIndex={0}
+                title="Drag to resize the note list"
+              />
+            )}
           </aside>
           {editorVisible && (
             <main aria-label="Note editor" className="app-layout__note-column">
@@ -142,6 +259,7 @@ const mapStateToProps: S.MapState<StateProps> = (state) => ({
   keyboardShortcutsAreOpen: selectors.isDialogOpen(state, 'KEYBINDINGS'),
   keyboardShortcuts: state.settings.keyboardShortcuts,
   isFocusMode: state.settings.focusModeEnabled,
+  noteListWidth: state.settings.noteListWidth,
   isNavigationOpen: state.ui.showNavigation,
   isNoteInfoOpen: state.ui.showNoteInfo,
   isNoteOpen: !state.ui.showNoteList,
@@ -159,6 +277,8 @@ const mapStateToProps: S.MapState<StateProps> = (state) => ({
 
 const mapDispatchToProps: S.MapDispatch<DispatchProps> = {
   hideKeyboardShortcuts: () => actions.ui.closeDialog('KEYBINDINGS'),
+  setNoteListWidth: (noteListWidth: number) =>
+    actions.settings.setNoteListWidth(noteListWidth),
   showKeyboardShortcuts: () => actions.ui.showDialog('KEYBINDINGS'),
 };
 

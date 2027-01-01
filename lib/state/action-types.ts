@@ -35,6 +35,10 @@ export type SetNoteDisplay = Action<
   'setNoteDisplay',
   { noteDisplay: T.ListDisplayMode }
 >;
+export type SetNoteListWidth = Action<
+  'setNoteListWidth',
+  { noteListWidth: number }
+>;
 export type SetSortReversed = Action<
   'setSortReversed',
   { sortReversed: boolean }
@@ -405,6 +409,7 @@ export type ActionType =
   | SetFocusMode
   | SetLineLength
   | SetNoteDisplay
+  | SetNoteListWidth
   | SetSortReversed
   | SetSortTagsAlpha
   | SetSortType

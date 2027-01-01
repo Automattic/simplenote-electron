@@ -2,6 +2,10 @@ import { combineReducers } from 'redux';
 
 import * as A from '../action-types';
 import * as T from '../../types';
+import {
+  DEFAULT_NOTE_LIST_WIDTH,
+  clampNoteListWidth,
+} from '../../utils/note-list-width';
 
 const accountName: A.Reducer<string | null> = (state = null, action) => {
   switch (action.type) {
@@ -70,6 +74,20 @@ const noteDisplay: A.Reducer<T.ListDisplayMode> = (state = 'comfy', action) => {
       return action.noteDisplay;
     default:
       return state;
+  }
+};
+
+const noteListWidth: A.Reducer<number> = (
+  state = DEFAULT_NOTE_LIST_WIDTH,
+  action
+) => {
+  switch (action.type) {
+    case 'setNoteListWidth':
+      return clampNoteListWidth(action.noteListWidth);
+    default:
+      // A persisted value from an older or edited store should not be
+      // able to push the editor off screen.
+      return clampNoteListWidth(state);
   }
 };
 
@@ -152,6 +170,7 @@ export default combineReducers({
   lineLength,
   markdownEnabled,
   noteDisplay,
+  noteListWidth,
   sendNotifications,
   sortReversed,
   sortTagsAlpha,

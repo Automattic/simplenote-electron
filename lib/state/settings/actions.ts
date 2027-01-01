@@ -13,6 +13,13 @@ export const setNoteDisplay: A.ActionCreator<A.SetNoteDisplay> = (
   noteDisplay,
 });
 
+export const setNoteListWidth: A.ActionCreator<A.SetNoteListWidth> = (
+  noteListWidth: number
+) => ({
+  type: 'setNoteListWidth',
+  noteListWidth,
+});
+
 export const setLineLength: A.ActionCreator<A.SetLineLength> = (
   lineLength: T.LineLength
 ) => ({

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Enhancements
+
+- The note list can now be resized by dragging its right edge, and the chosen width is remembered
+
 ### Fixes
 
 - Fixed pasting into the tag field replacing the text already there [#3533](https://github.com/Automattic/simplenote-electron/pull/3533)
